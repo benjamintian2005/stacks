@@ -1,45 +1,38 @@
-import { getDb } from '@/lib/db';
-import { requireUserId } from '@/lib/auth';
+import type { Metadata } from 'next';
 import ExperienceCard from '@/components/ExperienceCard';
+import { requireUserId } from '@/lib/auth';
+import { getDb } from '@/lib/db';
+import { slabSelect } from '@/lib/stack';
+
+export const metadata: Metadata = { title: 'Feed' };
 
 export default async function FeedPage() {
   const userId = await requireUserId();
 
-  const following = await getDb().follow.findMany({
-    where: { followerId: userId },
-    select: { followingId: true },
+  const following = await getDb().follow.findMany({ where: { followerId: userId }, select: { followingId: true } });
+  const experiences = await getDb().experience.findMany({
+    where: { userId: { in: following.map((f) => f.followingId) } },
+    select: {
+      ...slabSelect,
+      user: { select: { username: true } },
+      likes: { where: { userId }, select: { userId: true } },
+      _count: { select: { likes: true } },
+    },
+    orderBy: { experiencedAt: 'desc' },
+    take: 50,
   });
-  const followingIds = following.map((f) => f.followingId);
-
-  const experiences =
-    followingIds.length === 0
-      ? []
-      : await getDb().experience.findMany({
-          where: { userId: { in: followingIds } },
-          include: {
-            user: true,
-            photos: { orderBy: { position: 'asc' } },
-            likes: { where: { userId } },
-            _count: { select: { likes: true } },
-          },
-          orderBy: { experiencedAt: 'desc' },
-          take: 50,
-        });
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-8">
-      <h1 className="mb-4 text-2xl font-bold text-slate-900 dark:text-white">Feed</h1>
-
-      {followingIds.length === 0 && (
-        <p className="text-slate-500 dark:text-slate-400">
-          You&apos;re not following anyone yet. Visit a profile to follow them.
+    <div className="page">
+      <h1 className="title mb-4 text-4xl">Feed</h1>
+      {experiences.length === 0 && (
+        <p className="text-lg">
+          {following.length === 0
+            ? "You're not following anyone yet. Open someone's profile to follow them."
+            : "The people you follow haven't logged anything yet."}
         </p>
       )}
-      {followingIds.length > 0 && experiences.length === 0 && (
-        <p className="text-slate-500 dark:text-slate-400">No experiences logged yet by people you follow.</p>
-      )}
-
-      <div className="space-y-3">
+      <div className="space-y-5">
         {experiences.map((experience) => (
           <ExperienceCard key={experience.id} experience={experience} />
         ))}

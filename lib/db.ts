@@ -12,6 +12,11 @@ function createDb() {
   return new PrismaClient({ adapter });
 }
 
+/** Local mode opens its own database at startup (see instrumentation.ts) and hands it over here. */
+export function setDb(db: PrismaClient): void {
+  globalForPrisma.prisma = db;
+}
+
 export function getDb(): PrismaClient {
   if (!globalForPrisma.prisma) {
     globalForPrisma.prisma = createDb();

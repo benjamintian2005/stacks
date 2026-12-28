@@ -12,6 +12,16 @@ enum ActivityEventType {
   FOLLOWED_USER
 }
 
+enum ExperienceCategory {
+  SPORTS
+  MUSIC
+  STAGE
+  OUTDOORS
+  PLACES
+  FOOD
+  OTHER
+}
+
 /// Keyed by Clerk user id — no separate "account" model needed.
 model Profile {
   id          String   @id
@@ -24,6 +34,7 @@ model Profile {
   updatedAt   DateTime @updatedAt
 
   experiences    Experience[]
+  matchups       Matchup[]
   activityEvents ActivityEvent[] @relation("ActorEvents")
   likes          Like[]
   comments       Comment[]
@@ -42,11 +53,39 @@ model Experience {
   experiencedAt DateTime
   createdAt     DateTime @default(now())
 
+  category   ExperienceCategory @default(OTHER)
+  /// Which known thing this is, e.g. "worldcup:2026-06-13:brazil-morocco", "wikipedia:36581929" or
+  /// "osm:N931799207". Null when the user kept their own wording.
+  catalogKey String?
+  /// 1-10, the user's own score. Null means not rated yet.
+  rating     Int?
+  /// Place in the user's stack, 0 = best. Set by the rating, then refined by matchups. Null = unranked.
+  rankOrder  Int?
+
   photos   ExperiencePhoto[]
   likes    Like[]
   comments Comment[]
+  wins     Matchup[]         @relation("Winner")
+  losses   Matchup[]         @relation("Loser")
 
   @@index([userId, experiencedAt])
+  @@index([userId, rankOrder])
+}
+
+/// One "which was better?" answer.
+model Matchup {
+  id        String     @id @default(cuid())
+  userId    String
+  user      Profile    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  winnerId  String
+  winner    Experience @relation("Winner", fields: [winnerId], references: [id], onDelete: Cascade)
+  loserId   String
+  loser     Experience @relation("Loser", fields: [loserId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
+
+  @@index([userId, createdAt])
+  @@index([winnerId])
+  @@index([loserId])
 }
 
 model ExperiencePhoto {

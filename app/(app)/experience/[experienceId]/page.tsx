@@ -1,12 +1,17 @@
-import { notFound } from 'next/navigation';
-import Link from 'next/link';
+import type { Metadata } from 'next';
 import Image from 'next/image';
-import { MapPin } from 'lucide-react';
-import { getDb } from '@/lib/db';
-import { requireUserId } from '@/lib/auth';
-import LikeButton from '@/components/LikeButton';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import CommentForm from '@/components/CommentForm';
 import DeleteExperienceButton from '@/components/DeleteExperienceButton';
+import LikeButton from '@/components/LikeButton';
+import RateExperience from '@/components/RateExperience';
+import { requireUserId } from '@/lib/auth';
+import { CATEGORY_COLOR, CATEGORY_LABEL } from '@/lib/categories';
+import { formatDay } from '@/lib/dates';
+import { getDb } from '@/lib/db';
+
+export const metadata: Metadata = { title: 'Experience' };
 
 export default async function ExperiencePage({ params }: { params: Promise<{ experienceId: string }> }) {
   const { experienceId } = await params;
@@ -18,72 +23,82 @@ export default async function ExperiencePage({ params }: { params: Promise<{ exp
       user: true,
       photos: { orderBy: { position: 'asc' } },
       likes: { where: { userId } },
-      _count: { select: { likes: true } },
+      _count: { select: { likes: true, wins: true, losses: true } },
       comments: { include: { user: true }, orderBy: { createdAt: 'asc' } },
     },
   });
+  if (!experience) notFound();
 
-  if (!experience) {
-    notFound();
-  }
+  const { rankOrder, user, _count: counts } = experience;
+  const [ahead, ranked] =
+    rankOrder === null
+      ? [0, 0]
+      : await Promise.all([
+          getDb().experience.count({ where: { userId: user.id, rankOrder: { lt: rankOrder } } }),
+          getDb().experience.count({ where: { userId: user.id, rankOrder: { not: null } } }),
+        ]);
+  const isMine = user.id === userId;
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-8">
-      <div className="flex items-center justify-between text-sm">
-        <div className="flex items-center gap-2">
-          <Link
-            href={`/u/${experience.user.username}`}
-            className="font-medium text-slate-900 hover:text-indigo-600 dark:text-white"
-          >
-            @{experience.user.username}
-          </Link>
-          <span className="text-slate-500 dark:text-slate-400">
-            {experience.experiencedAt.toISOString().slice(0, 10)}
-          </span>
-        </div>
-        {experience.location && (
-          <span className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-            <MapPin className="h-3 w-3" />
-            {experience.location}
-          </span>
-        )}
+    <div className="page">
+      <div className={`rounded-lg p-4 text-slab ${CATEGORY_COLOR[experience.category]}`}>
+        <p className="text-sm font-bold">{CATEGORY_LABEL[experience.category]}</p>
+        <h1 className="title mt-10 text-5xl">{experience.title}</h1>
+        <p className="mt-2 font-medium">{[formatDay(experience.experiencedAt), experience.location].filter(Boolean).join(', ')}</p>
       </div>
 
-      <h1 className="mt-2 text-2xl font-bold text-slate-900 dark:text-white">{experience.title}</h1>
-
-      {experience.description && (
-        <p className="mt-2 text-slate-700 dark:text-slate-300">{experience.description}</p>
+      {experience.rating !== null && (
+        <dl className="mt-4 grid grid-cols-3 gap-3">
+          {[
+            ['Rating', `${experience.rating}/10`],
+            ['Rank', rankOrder === null ? '-' : `#${ahead + 1} of ${ranked}`],
+            ['Matchups', `${counts.wins} won, ${counts.losses} lost`],
+          ].map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-sm text-mute">{label}</dt>
+              <dd className="title text-2xl tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
       )}
 
+      {isMine && <RateExperience key={experience.rating} experienceId={experience.id} rating={experience.rating} />}
+
+      {experience.description && <p className="mt-6 whitespace-pre-wrap text-lg">{experience.description}</p>}
+
       {experience.photos.length > 0 && (
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          {experience.photos.map((photo) => (
-            <div key={photo.id} className="relative aspect-square overflow-hidden rounded-lg bg-slate-100 dark:bg-slate-800">
-              <Image src={photo.url} alt="" fill sizes="400px" className="object-cover" />
+        <div className="mt-6 grid grid-cols-2 gap-0.5 overflow-hidden rounded-lg">
+          {experience.photos.map((photo, i) => (
+            <div key={photo.id} className="relative aspect-square bg-line">
+              <Image
+                src={photo.url}
+                alt={`Photo ${i + 1} of ${experience.photos.length}, ${experience.title}`}
+                fill
+                sizes="(min-width: 640px) 310px, 50vw"
+                className="object-cover"
+              />
             </div>
           ))}
         </div>
       )}
 
-      <LikeButton
-        experienceId={experience.id}
-        initialCount={experience._count.likes}
-        initialLiked={experience.likes.length > 0}
-      />
-
-      {experience.userId === userId && <DeleteExperienceButton experienceId={experience.id} />}
-
-      <div className="mt-4 space-y-2 border-t border-slate-100 pt-4 dark:border-slate-800">
-        {experience.comments.map((comment) => (
-          <p key={comment.id} className="text-sm text-slate-600 dark:text-slate-400">
-            <Link href={`/u/${comment.user.username}`} className="font-medium text-slate-900 dark:text-white">
-              @{comment.user.username}
-            </Link>{' '}
-            {comment.text}
-          </p>
-        ))}
-        <CommentForm experienceId={experience.id} />
+      <div className="mt-6 flex items-center justify-between border-t border-line pt-3">
+        <Link href={`/u/${user.username}`} className="flex min-h-11 items-center font-bold">
+          @{user.username}
+        </Link>
+        <LikeButton experienceId={experience.id} initialCount={counts.likes} initialLiked={experience.likes.length > 0} />
       </div>
+      {experience.comments.map((comment) => (
+        <p key={comment.id} className="mt-2">
+          <Link href={`/u/${comment.user.username}`} className="font-bold">
+            @{comment.user.username}
+          </Link>{' '}
+          {comment.text}
+        </p>
+      ))}
+      <CommentForm experienceId={experience.id} />
+
+      {isMine && <DeleteExperienceButton experienceId={experience.id} />}
     </div>
   );
 }

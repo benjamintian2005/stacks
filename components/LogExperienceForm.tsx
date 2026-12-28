@@ -1,49 +1,111 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import Image from 'next/image';
 import { upload } from '@vercel/blob/client';
-import { X, Loader2 } from 'lucide-react';
+import { Loader2, X } from 'lucide-react';
+import RatingPicker from '@/components/RatingPicker';
+import { useSuggestions } from '@/components/useSuggestions';
 import { logExperience } from '@/lib/actions/experiences';
+import { CATEGORIES, CATEGORY_COLOR, CATEGORY_LABEL, type Category } from '@/lib/categories';
+import { today } from '@/lib/dates';
+import { autocorrection } from '@/lib/suggest/rank';
+import { guessCategory } from '@/lib/suggest/text';
+import type { Suggestion } from '@/lib/suggest/types';
 
-type PendingPhoto = {
-  key: string;
-  previewUrl: string;
-  uploadedUrl?: string;
-  error?: string;
-};
+type PendingPhoto = { key: string; previewUrl: string; uploadedUrl?: string; error?: string };
 
-const today = () => new Date().toISOString().slice(0, 10);
+/** What the title settled on: a known thing, or the user's own words. */
+type Choice = { suggestion: Suggestion | null; title: string; corrected: boolean };
+
+async function uploadPhoto(file: File): Promise<string> {
+  if (process.env.NEXT_PUBLIC_STACKS_LOCAL !== '1') {
+    return (await upload(file.name, file, { access: 'public', handleUploadUrl: '/api/upload' })).url;
+  }
+  const body = new FormData();
+  body.set('file', file);
+  const response = await fetch('/api/upload/local', { method: 'POST', body });
+  const result = (await response.json()) as { url?: string; error?: string };
+  if (!result.url) throw new Error(result.error ?? 'Upload failed');
+  return result.url;
+}
 
 export default function LogExperienceForm() {
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const listId = useId();
+  const [text, setText] = useState('');
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const [highlighted, setHighlighted] = useState(-1);
+  /** The user moved on from the title, so a sure match may now be swapped in. */
+  const [movedOn, setMovedOn] = useState(false);
+  const [category, setCategory] = useState<Category>('OTHER');
   const [location, setLocation] = useState('');
-  const [experiencedAt, setExperiencedAt] = useState(today());
+  const [experiencedAt, setExperiencedAt] = useState('');
+  const [rating, setRating] = useState<number | null>(null);
+  const [description, setDescription] = useState('');
   const [photos, setPhotos] = useState<PendingPhoto[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleFiles = (files: FileList | null) => {
-    if (!files) return;
+  const { suggestions, current, status } = useSuggestions(text, choice === null);
+  const best = current ? autocorrection(suggestions) : null;
 
-    Array.from(files).forEach((file) => {
-      const key = `${file.name}-${Date.now()}-${Math.random()}`;
-      const previewUrl = URL.createObjectURL(file);
-      setPhotos((prev) => [...prev, { key, previewUrl }]);
+  // The server doesn't know the user's time zone, so "today" has to be filled in here.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => setExperiencedAt((date) => date || today()), []);
 
-      upload(file.name, file, { access: 'public', handleUploadUrl: '/api/upload' })
-        .then((blob) => {
-          setPhotos((prev) => prev.map((p) => (p.key === key ? { ...p, uploadedUrl: blob.url } : p)));
-        })
-        .catch((err: Error) => {
-          setPhotos((prev) => prev.map((p) => (p.key === key ? { ...p, error: err.message } : p)));
-        });
-    });
+  const pick = (suggestion: Suggestion, corrected: boolean) => {
+    setChoice({ suggestion, title: suggestion.title, corrected });
+    setCategory(suggestion.category);
+    if (suggestion.date) setExperiencedAt(suggestion.date);
+    setLocation(suggestion.location ?? '');
+    setHighlighted(-1);
   };
 
-  const removePhoto = (key: string) => {
-    setPhotos((prev) => prev.filter((p) => p.key !== key));
+  const keepOwnWords = () => {
+    const title = text.trim();
+    if (!title) return;
+    if (choice?.suggestion) {
+      // Undoing a match also undoes what it filled in.
+      setLocation('');
+      if (choice.suggestion.date) setExperiencedAt(today());
+    }
+    setChoice({ suggestion: null, title, corrected: false });
+    setCategory(guessCategory(title));
+    setHighlighted(-1);
+  };
+
+  const editTitle = () => {
+    setChoice(null);
+    setMovedOn(false);
+  };
+
+  // Autocorrect, like a phone keyboard: once you move on, a sure match replaces what you typed.
+  if (movedOn && choice === null && best && status === 'done') pick(best, true);
+
+  const onTitleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (suggestions.length === 0) return;
+      e.preventDefault();
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      setHighlighted((i) => (i + step + suggestions.length + 1) % (suggestions.length + 1));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (highlighted >= 0 && highlighted < suggestions.length) pick(suggestions[highlighted], false);
+      else if (highlighted === suggestions.length) keepOwnWords();
+      else setMovedOn(true);
+    }
+  };
+
+  const handleFiles = (files: FileList | null) => {
+    Array.from(files ?? []).forEach((file) => {
+      const key = `${file.name}-${Date.now()}-${Math.random()}`;
+      setPhotos((prev) => [...prev, { key, previewUrl: URL.createObjectURL(file) }]);
+      const finish = (change: Partial<PendingPhoto>) =>
+        setPhotos((prev) => prev.map((p) => (p.key === key ? { ...p, ...change } : p)));
+      uploadPhoto(file)
+        .then((uploadedUrl) => finish({ uploadedUrl }))
+        .catch((error: Error) => finish({ error: error.message }));
+    });
   };
 
   const uploading = photos.some((p) => !p.uploadedUrl && !p.error);
@@ -51,130 +113,247 @@ export default function LogExperienceForm() {
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-
-    if (!title.trim()) {
-      setFormError('Title is required');
-      return;
-    }
-    if (uploading) {
-      setFormError('Wait for photos to finish uploading');
+    const title = choice?.title ?? text.trim();
+    if (!title) {
+      setFormError('Say what you did first.');
       return;
     }
 
     setIsSubmitting(true);
-    const result = await logExperience({
-      title,
-      description,
-      location,
-      experiencedAt,
-      photoUrls: photos.filter((p) => p.uploadedUrl).map((p) => p.uploadedUrl!),
-    });
-    if (result?.error) {
-      setFormError(result.error);
-      setIsSubmitting(false);
+    try {
+      const result = await logExperience({
+        title,
+        category: choice ? category : guessCategory(title),
+        catalogKey: choice?.suggestion?.key ?? null,
+        rating,
+        description,
+        location,
+        experiencedAt,
+        photoUrls: photos.flatMap((p) => p.uploadedUrl ?? []),
+      });
+      // On success the server sends us to the next page and there is no result.
+      if (result?.error) setFormError(result.error);
+      else return;
+    } catch {
+      setFormError("That didn't save. Check your connection and try again.");
     }
+    setIsSubmitting(false);
   };
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <div>
-        <label htmlFor="title" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
-          Title
-        </label>
-        <input
-          id="title"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Hiked Angels Landing"
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-        />
-      </div>
-
-      <div className="grid grid-cols-2 gap-4">
+    <form onSubmit={onSubmit} className="space-y-6">
+      {choice ? (
         <div>
-          <label htmlFor="experiencedAt" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
-            Date
+          <div className={`flex items-start gap-2 rounded-lg text-slab ${CATEGORY_COLOR[category]}`}>
+            <div className="min-w-0 flex-1 py-4 pl-4">
+              <p className="title text-3xl">{choice.title}</p>
+              {choice.suggestion && <p className="mt-1 text-sm font-medium">{choice.suggestion.detail}</p>}
+            </div>
+            <button
+              type="button"
+              onClick={editTitle}
+              aria-label="Change what you did"
+              className="flex h-12 w-12 shrink-0 items-center justify-center focus-visible:-outline-offset-4 focus-visible:outline-slab"
+            >
+              <X className="h-5 w-5" strokeWidth={2.5} aria-hidden />
+            </button>
+          </div>
+          {choice.corrected && (
+            <p role="status" className="mt-1 text-sm text-mute">
+              You typed “{text.trim()}”.{' '}
+              <button type="button" onClick={keepOwnWords} className="min-h-11 font-bold text-ink underline underline-offset-2">
+                Use my words
+              </button>
+            </p>
+          )}
+        </div>
+      ) : (
+        <div>
+          <label htmlFor="title" className="title mb-3 block text-4xl">
+            What did you do?
+          </label>
+          <input
+            id="title"
+            role="combobox"
+            aria-expanded={suggestions.length > 0}
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-activedescendant={highlighted >= 0 ? `${listId}-${highlighted}` : undefined}
+            autoFocus
+            autoComplete="off"
+            enterKeyHint="next"
+            maxLength={200}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              setHighlighted(-1);
+              setMovedOn(false);
+            }}
+            onKeyDown={onTitleKeyDown}
+            placeholder="Brazil Morocco World Cup game"
+            className="field min-h-14 text-lg font-semibold"
+          />
+
+          <ul id={listId} role="listbox" aria-label="Did you mean" className="mt-2 space-y-0.5 overflow-hidden rounded-lg">
+            {suggestions.map((s, i) => (
+              <li
+                key={`${s.source}-${s.key ?? s.title}`}
+                id={`${listId}-${i}`}
+                role="option"
+                aria-selected={highlighted === i}
+                onClick={() => pick(s, false)}
+                className={`flex min-h-14 cursor-pointer flex-col justify-center px-4 py-2 text-slab ${CATEGORY_COLOR[s.category]} ${
+                  highlighted === i ? 'outline-3 -outline-offset-4 outline-slab' : ''
+                }`}
+              >
+                <span className="title text-xl">{s.title}</span>
+                <span className="text-sm font-medium leading-tight">{s.detail}</span>
+              </li>
+            ))}
+            {suggestions.length > 0 && (
+              <li
+                id={`${listId}-${suggestions.length}`}
+                role="option"
+                aria-selected={highlighted === suggestions.length}
+                onClick={keepOwnWords}
+                className={`flex min-h-12 cursor-pointer items-center px-4 font-semibold ${
+                  highlighted === suggestions.length ? 'outline-3 -outline-offset-4 outline-ink' : ''
+                }`}
+              >
+                Keep “{text.trim()}”
+              </li>
+            )}
+          </ul>
+          <p role="status" className="mt-1 min-h-6 text-sm text-mute">
+            {status === 'waiting' && suggestions.length === 0 && 'Looking for a match…'}
+            {status === 'done' && suggestions.length === 0 && 'Nothing by that name. Your own words work fine.'}
+            {status === 'failed' && suggestions.length === 0 && "Couldn't look that up right now. Your own words work fine."}
+          </p>
+        </div>
+      )}
+
+      <RatingPicker
+        value={rating}
+        onChange={(n) => {
+          setRating(n);
+          setMovedOn(true);
+        }}
+      />
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="min-w-0">
+          <label htmlFor="experiencedAt" className="mb-1 block font-bold">
+            When
           </label>
           <input
             id="experiencedAt"
             type="date"
             value={experiencedAt}
             onChange={(e) => setExperiencedAt(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+            className="field appearance-none"
           />
         </div>
-        <div>
-          <label htmlFor="location" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
-            Location (optional)
+        <div className="min-w-0">
+          <label htmlFor="kind" className="mb-1 block font-bold">
+            Kind
+          </label>
+          <select
+            id="kind"
+            value={choice ? category : guessCategory(text)}
+            onChange={(e) => {
+              if (!choice) keepOwnWords();
+              setCategory(e.target.value as Category);
+            }}
+            className="field"
+          >
+            {CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {CATEGORY_LABEL[c]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="col-span-2">
+          <label htmlFor="location" className="mb-1 block font-bold">
+            Where <span className="font-normal text-mute">(optional)</span>
           </label>
           <input
             id="location"
             value={location}
+            maxLength={200}
             onChange={(e) => setLocation(e.target.value)}
-            placeholder="Zion National Park"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+            className="field"
           />
         </div>
       </div>
 
-      <div>
-        <label htmlFor="description" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
-          Description (optional)
-        </label>
-        <textarea
-          id="description"
-          rows={4}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-        />
-      </div>
-
-      <div>
-        <label className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">Photos</label>
-        <input
-          type="file"
-          accept="image/*"
-          multiple
-          onChange={(e) => handleFiles(e.target.files)}
-          className="block w-full text-sm text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-600 file:px-3 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-indigo-700 dark:text-slate-300"
-        />
-        {photos.length > 0 && (
-          <div className="mt-3 grid grid-cols-4 gap-2">
-            {photos.map((photo) => (
-              <div key={photo.key} className="relative aspect-square overflow-hidden rounded-md bg-slate-100 dark:bg-slate-800">
-                <Image src={photo.previewUrl} alt="" fill sizes="150px" className="object-cover" unoptimized />
-                {!photo.uploadedUrl && !photo.error && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/40">
-                    <Loader2 className="h-5 w-5 animate-spin text-white" />
-                  </div>
-                )}
-                {photo.error && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-red-500/70 p-1 text-center text-[10px] text-white">
-                    Failed
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={() => removePhoto(photo.key)}
-                  className="absolute right-1 top-1 rounded-full bg-black/60 p-0.5 text-white hover:bg-black/80"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            ))}
+      <details>
+        <summary className="flex min-h-12 items-center font-bold underline underline-offset-4">Add photos or a note</summary>
+        <div className="mt-2 space-y-4">
+          <div>
+            <label htmlFor="photos" className="mb-1 block font-bold">
+              Photos
+            </label>
+            <input
+              id="photos"
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={(e) => {
+                handleFiles(e.target.files);
+                e.target.value = '';
+              }}
+              className="block w-full text-sm file:mr-3 file:min-h-12 file:rounded-lg file:border-0 file:bg-ink file:px-4 file:font-bold file:text-ground"
+            />
+            {photos.length > 0 && (
+              <ul className="mt-3 grid grid-cols-3 gap-2">
+                {photos.map((photo) => (
+                  <li key={photo.key} className="relative aspect-square overflow-hidden rounded-lg bg-line">
+                    <Image src={photo.previewUrl} alt="" fill sizes="150px" className="object-cover" unoptimized />
+                    {!photo.uploadedUrl && (
+                      <span className="absolute inset-0 flex items-center justify-center bg-black/60 p-2 text-center text-sm font-semibold text-white">
+                        {photo.error ?? <Loader2 className="h-6 w-6 animate-spin" aria-label="Uploading" />}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      aria-label="Remove photo"
+                      onClick={() => setPhotos((prev) => prev.filter((p) => p.key !== photo.key))}
+                      className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center text-white"
+                    >
+                      <span className="rounded-full bg-black/70 p-1.5">
+                        <X className="h-4 w-4" aria-hidden />
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
-        )}
-      </div>
+          <div>
+            <label htmlFor="description" className="mb-1 block font-bold">
+              Note
+            </label>
+            <textarea
+              id="description"
+              rows={4}
+              maxLength={5000}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className="field"
+            />
+          </div>
+        </div>
+      </details>
 
-      {formError && <p className="text-sm text-red-600">{formError}</p>}
+      {formError && (
+        <p role="alert" className="font-semibold text-red-700 dark:text-red-400">
+          {formError}
+        </p>
+      )}
 
-      <button
-        type="submit"
-        disabled={isSubmitting || uploading}
-        className="w-full rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white transition hover:bg-indigo-700 disabled:opacity-50"
-      >
-        {isSubmitting ? 'Logging…' : uploading ? 'Uploading photos…' : 'Log experience'}
+      <button type="submit" disabled={isSubmitting || uploading} className="btn btn-main w-full text-lg">
+        {isSubmitting ? 'Saving…' : uploading ? 'Uploading photos…' : 'Log it'}
       </button>
     </form>
   );

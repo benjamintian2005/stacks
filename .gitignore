@@ -21,6 +21,9 @@ node_modules
 *.sln
 *.sw?
 
+# Local mode: database and photos
+/.local/
+
 # Next.js
 .next/
 out/

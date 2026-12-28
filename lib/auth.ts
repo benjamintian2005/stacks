@@ -2,8 +2,10 @@ import { cache } from 'react';
 import { auth } from '@clerk/nextjs/server';
 import { redirect } from 'next/navigation';
 import { getDb } from './db';
+import { isLocalMode, LOCAL_USER_ID } from './local-mode';
 
 export const getCurrentUserId = cache(async () => {
+  if (isLocalMode) return LOCAL_USER_ID;
   const { userId } = await auth();
   return userId;
 });

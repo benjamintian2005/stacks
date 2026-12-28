@@ -6,9 +6,9 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const profile = await requireProfile();
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950">
-      <NavBar profile={profile} />
-      <main>{children}</main>
+    <div className="flex min-h-dvh flex-col-reverse justify-end pt-[env(safe-area-inset-top)] sm:flex-col sm:justify-start">
+      <NavBar username={profile.username} />
+      <main className="pb-[calc(3.5rem+env(safe-area-inset-bottom))] sm:pb-0">{children}</main>
     </div>
   );
 }

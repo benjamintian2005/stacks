@@ -30,11 +30,7 @@ export default function FollowButton({
       type="button"
       disabled={isPending}
       onClick={toggle}
-      className={`rounded-lg px-4 py-2 text-sm font-medium transition disabled:opacity-50 ${
-        isFollowingState
-          ? 'border border-slate-300 text-slate-700 hover:border-red-300 hover:text-red-600 dark:border-slate-700 dark:text-slate-200'
-          : 'bg-indigo-600 text-white hover:bg-indigo-700'
-      }`}
+      className={`btn shrink-0 ${isFollowingState ? 'btn-quiet' : 'btn-main'}`}
     >
       {isFollowingState ? 'Following' : 'Follow'}
     </button>

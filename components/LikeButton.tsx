@@ -30,11 +30,11 @@ export default function LikeButton({
       type="button"
       disabled={isPending}
       onClick={toggle}
-      className={`mt-2 flex items-center gap-1 text-xs transition disabled:opacity-50 ${
-        liked ? 'text-red-500' : 'text-slate-400 hover:text-red-500'
-      }`}
+      aria-pressed={liked}
+      aria-label={`Like, ${count} so far`}
+      className="flex min-h-11 min-w-11 items-center gap-1.5 font-semibold"
     >
-      <Heart className="h-3.5 w-3.5" fill={liked ? 'currentColor' : 'none'} />
+      <Heart className="h-5 w-5" fill={liked ? 'currentColor' : 'none'} aria-hidden />
       {count > 0 && count}
     </button>
   );

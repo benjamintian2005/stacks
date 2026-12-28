@@ -1,13 +1,23 @@
-import { requireProfile } from '@/lib/auth';
+import type { Metadata } from 'next';
+import { UserButton } from '@clerk/nextjs';
 import SettingsForm from '@/components/SettingsForm';
+import { requireProfile } from '@/lib/auth';
+import { isLocalMode } from '@/lib/local-mode';
+
+export const metadata: Metadata = { title: 'Settings' };
 
 export default async function SettingsPage() {
   const profile = await requireProfile();
 
   return (
-    <div className="mx-auto max-w-lg px-4 py-10">
-      <h1 className="mb-1 text-2xl font-bold text-slate-900 dark:text-white">Settings</h1>
-      <p className="mb-6 text-sm text-slate-500 dark:text-slate-400">@{profile.username}</p>
+    <div className="page">
+      <div className="mb-6 flex items-start justify-between gap-3">
+        <div>
+          <h1 className="title text-4xl">Settings</h1>
+          <p className="mt-1 text-mute">@{profile.username}</p>
+        </div>
+        {!isLocalMode && <UserButton />}
+      </div>
       <SettingsForm initialDisplayName={profile.displayName ?? ''} initialBio={profile.bio ?? ''} />
     </div>
   );

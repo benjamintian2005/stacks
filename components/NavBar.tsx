@@ -1,49 +1,47 @@
+'use client';
+
 import Link from 'next/link';
-import { UserButton } from '@clerk/nextjs';
-import { Compass, Plus } from 'lucide-react';
-import type { Profile } from '@/lib/generated/prisma';
+import { usePathname } from 'next/navigation';
+import { Layers, Plus, Swords, User, Users } from 'lucide-react';
 
-export default function NavBar({ profile }: { profile: Profile }) {
+export default function NavBar({ username }: { username: string }) {
+  const pathname = usePathname();
+  const items = [
+    { href: '/', label: 'Stack', icon: Layers, active: pathname === '/' },
+    { href: '/versus', label: 'Versus', icon: Swords, active: pathname.startsWith('/versus') || pathname.startsWith('/rank') },
+    { href: '/log', label: 'Log', icon: Plus, active: pathname === '/log' },
+    { href: '/feed', label: 'Feed', icon: Users, active: pathname === '/feed' },
+    { href: `/u/${username}`, label: 'You', icon: User, active: pathname === `/u/${username}` || pathname === '/settings' },
+  ];
+
+  // Within thumb reach on a phone, along the top on anything wider.
   return (
-    <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      <div className="mx-auto flex max-w-3xl items-center gap-4 px-4 py-3">
-        <Link href="/" className="flex items-center gap-1.5 text-lg font-bold text-slate-900 dark:text-white">
-          <Compass className="h-5 w-5 text-indigo-600" />
-          Stacks
-        </Link>
-
-        <nav className="flex flex-1 items-center gap-1">
-          <Link
-            href="/feed"
-            className="rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            Feed
-          </Link>
-          <Link
-            href="/settings"
-            className="rounded-md px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-          >
-            Settings
-          </Link>
-        </nav>
-
-        <div className="flex items-center gap-3">
-          <Link
-            href="/log"
-            className="flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-indigo-700"
-          >
-            <Plus className="h-4 w-4" />
-            Log
-          </Link>
-          <Link
-            href={`/u/${profile.username}`}
-            className="text-sm font-medium text-slate-700 hover:text-indigo-600 dark:text-slate-200"
-          >
-            @{profile.username}
-          </Link>
-          <UserButton />
-        </div>
-      </div>
-    </header>
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-ground pb-[env(safe-area-inset-bottom)] sm:static sm:border-b sm:border-t-0"
+    >
+      <ul className="mx-auto flex max-w-[40rem] sm:px-4">
+        {items.map(({ href, label, icon: Icon, active }) => (
+          <li key={href} className="flex-1">
+            <Link
+              href={href}
+              aria-current={active ? 'page' : undefined}
+              className={`flex min-h-14 flex-col items-center justify-center gap-0.5 text-xs font-semibold sm:flex-row sm:gap-2 sm:text-sm ${
+                active ? 'text-ink' : 'text-mute'
+              }`}
+            >
+              {label === 'Log' ? (
+                <span className="flex h-6 w-10 items-center justify-center rounded-md bg-ink text-ground">
+                  <Icon className="h-5 w-5" strokeWidth={3} aria-hidden />
+                </span>
+              ) : (
+                <Icon className="h-6 w-6" strokeWidth={active ? 2.75 : 2} aria-hidden />
+              )}
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }

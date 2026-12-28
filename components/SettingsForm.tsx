@@ -38,33 +38,33 @@ export default function SettingsForm({ initialDisplayName, initialBio }: { initi
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
       <div>
-        <label htmlFor="displayName" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+        <label htmlFor="displayName" className="mb-1 block font-bold">
           Display name
         </label>
         <input
           id="displayName"
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+          className="field"
           {...register('displayName')}
         />
       </div>
       <div>
-        <label htmlFor="bio" className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-300">
+        <label htmlFor="bio" className="mb-1 block font-bold">
           Bio
         </label>
         <textarea
           id="bio"
           rows={4}
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+          className="field"
           {...register('bio')}
         />
-        {errors.bio && <p className="mt-1 text-sm text-red-600">{errors.bio.message}</p>}
+        {errors.bio && <p className="mt-1 font-semibold text-red-700 dark:text-red-400">{errors.bio.message}</p>}
       </div>
-      {errors.root && <p className="text-sm text-red-600">{errors.root.message}</p>}
-      {saved && <p className="text-sm text-emerald-600">Saved.</p>}
+      {errors.root && <p className="font-semibold text-red-700 dark:text-red-400">{errors.root.message}</p>}
+      {saved && <p role="status" className="font-semibold">Saved.</p>}
       <button
         type="submit"
         disabled={isSubmitting}
-        className="rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white transition hover:bg-indigo-700 disabled:opacity-50"
+        className="btn btn-main"
       >
         {isSubmitting ? 'Saving…' : 'Save changes'}
       </button>

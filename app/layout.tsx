@@ -1,21 +1,34 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { ClerkProvider } from '@clerk/nextjs';
+import { Archivo } from 'next/font/google';
+import { isLocalMode } from '@/lib/local-mode';
 import './globals.css';
 
+const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], variable: '--font-archivo' });
+
 export const metadata: Metadata = {
-  title: 'Stacks — track everything you watch, read, play & listen to',
-  description: 'A consolidated media tracker for movies, TV, books, music, anime, manga, and games.',
+  title: { default: 'Stacks', template: '%s | Stacks' },
+  description: 'Log the things you go and do, rate them, and pit them against each other.',
+  applicationName: 'Stacks',
+  // Opens full screen, without Safari's bars, when added to an iPhone home screen.
+  appleWebApp: { capable: true, title: 'Stacks', statusBarStyle: 'default' },
+  icons: { icon: '/icon-192.png', apple: '/apple-touch-icon.png' },
+};
+
+export const viewport: Viewport = {
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#ffffff' },
+    { media: '(prefers-color-scheme: dark)', color: '#101010' },
+  ],
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return (
-    <ClerkProvider afterSignOutUrl="/sign-in">
-      <html lang="en">
-        <body className="bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-white">
-          {children}
-        </body>
-      </html>
-    </ClerkProvider>
+  const page = (
+    <html lang="en" className={archivo.variable}>
+      <body className="font-sans antialiased">{children}</body>
+    </html>
   );
+  return isLocalMode ? page : <ClerkProvider afterSignOutUrl="/sign-in">{page}</ClerkProvider>;
 }

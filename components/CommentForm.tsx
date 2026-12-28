@@ -9,7 +9,8 @@ export default function CommentForm({ experienceId }: { experienceId: string }) 
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
 
-  const submit = () => {
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
     if (!text.trim()) return;
     startTransition(async () => {
       await addComment({ experienceId, text });
@@ -19,24 +20,17 @@ export default function CommentForm({ experienceId }: { experienceId: string }) 
   };
 
   return (
-    <div className="mt-2 flex gap-2">
+    <form onSubmit={submit} className="mt-3 flex gap-2">
       <input
         value={text}
         onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') submit();
-        }}
-        placeholder="Add a comment…"
-        className="flex-1 rounded-lg border border-slate-300 px-2 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+        aria-label="Add a comment"
+        placeholder="Add a comment"
+        className="field min-w-0 flex-1"
       />
-      <button
-        type="button"
-        disabled={isPending || !text.trim()}
-        onClick={submit}
-        className="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-50"
-      >
+      <button type="submit" disabled={isPending || !text.trim()} className="btn btn-main">
         Post
       </button>
-    </div>
+    </form>
   );
 }
