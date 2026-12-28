@@ -1,4 +1,5 @@
 import type { Suggestion } from './types';
+import { parseQuery } from './query';
 import { bestMatch, keywords, words, yearsIn } from './text';
 // Every men's World Cup match since 1990: [date, team, team, round, ground].
 // Source: github.com/openfootball/worldcup.json (public domain).
@@ -54,7 +55,7 @@ const matches: Match[] = (rows as string[][]).map(([date, a, b, round, ground]) 
 const newest = Math.max(...matches.map((match) => Number(match.year)));
 
 export function searchWorldCup(query: string, limit = 6): Suggestion[] {
-  const typed = keywords(query);
+  const typed = keywords(parseQuery(query, new Date().toISOString().slice(0, 10)).core);
   const years = yearsIn(query);
   const said = words(query);
   const mentionsEvent = said.some((word) => EVENT_WORDS.includes(word));

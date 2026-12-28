@@ -1,12 +1,16 @@
 import type { Category } from '@/lib/categories';
-import type { Suggestion } from './types';
 import { scoreText } from './text';
+import type { Suggestion } from './types';
 
 export type PastExperience = { title: string; category: Category; catalogKey: string | null; location: string | null };
+
+/** One night only: a particular game or concert can't be gone to again. */
+const ONE_OFF = /^(?:game:|worldcup:\d{4}-\d|wikipedia:\d+:)/;
 
 /** Things you logged before, so going back to a place or event uses the same name. Only ever your own. */
 export function searchHistory(query: string, past: PastExperience[], limit = 3): Suggestion[] {
   return past
+    .filter((item) => !item.catalogKey || !ONE_OFF.test(item.catalogKey))
     .map((item) => ({
       key: item.catalogKey,
       title: item.title,

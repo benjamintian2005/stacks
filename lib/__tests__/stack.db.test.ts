@@ -3,7 +3,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDb, setDb } from '@/lib/db';
 import { openLocalDb } from '@/lib/local-db';
 import { deleteExperience, logExperience, rateExperience, type LogExperienceInput } from '@/lib/actions/experiences';
-import { placeExperience, recordMatchup, undoMatchup } from '@/lib/actions/matchups';
+import { placeExperience } from '@/lib/actions/matchups';
+import { searchOthers, searchOwn, searchPeople } from '@/lib/search';
 
 // The real server actions and migrations against a real, in-memory Postgres. Only sign-in and Next's
 // navigation are stubbed.
@@ -57,14 +58,6 @@ describe('logging', () => {
 describe('matchups', () => {
   beforeEach(() => log(['A', 10], ['B', 8], ['C', 6], ['D', 4]));
 
-  it('moves an upset winner up, and undo puts it back', async () => {
-    const id = await recordMatchup({ winnerId: await idOf('D'), loserId: await idOf('B') });
-    expect(await stack()).toEqual(['A', 'D', 'B', 'C']);
-    await undoMatchup(id!, null);
-    expect(await stack()).toEqual(['A', 'B', 'C', 'D']);
-    expect(await getDb().matchup.count()).toBe(0);
-  });
-
   it('places something between its new neighbours and keeps the answers', async () => {
     const [a, b, d] = [await idOf('A'), await idOf('B'), await idOf('D')];
     await placeExperience(d, { aboveId: a, belowId: b }, [{ winnerId: d, loserId: b }, { winnerId: a, loserId: d }]);
@@ -77,7 +70,10 @@ describe('matchups', () => {
   it('re-rating moves it, and deleting takes its matchups along', async () => {
     await rateExperience(await idOf('D'), 9);
     expect(await stack()).toEqual(['A', 'D', 'B', 'C']);
-    await recordMatchup({ winnerId: await idOf('B'), loserId: await idOf('D') });
+    await placeExperience(await idOf('B'), { aboveId: await idOf('A'), belowId: await idOf('D') }, [
+      { winnerId: await idOf('B'), loserId: await idOf('D') },
+    ]);
+    expect(await stack()).toEqual(['A', 'B', 'D', 'C']);
     await deleteExperience(await idOf('D'));
     expect(await stack()).toEqual(['A', 'B', 'C']);
     expect(await getDb().matchup.count()).toBe(0);
@@ -86,10 +82,38 @@ describe('matchups', () => {
   it("can't touch someone else's stack", async () => {
     const [a, d] = [await idOf('A'), await idOf('D')];
     userId = 'other-user';
-    expect(await recordMatchup({ winnerId: d, loserId: a })).toBeNull();
     await placeExperience(d, { aboveId: null, belowId: a }, []);
     expect(await rateExperience(d, 10)).toEqual({ error: "That experience doesn't exist any more" });
     await deleteExperience(d);
     expect(await stack('local-user')).toEqual(['A', 'B', 'C', 'D']);
+  });
+});
+
+describe('search', () => {
+  beforeEach(async () => {
+    await log(['Starship Troopers', 7], ["Dan's rooftop birthday", 9]);
+    userId = 'other-user';
+    await logExperience({ ...entry('It Takes Two', 8), category: 'GAMES', catalogKey: 'wikipedia:1' });
+    await log(['Secret takes two', 5]);
+    userId = 'local-user';
+  });
+
+  it('finds your own entries despite typos, with their rank', async () => {
+    const { slabs, places } = await searchOwn('local-user', 'starship tropers');
+    expect(slabs.map((slab) => slab.title)).toEqual(['Starship Troopers']);
+    expect(places.get(slabs[0].id)).toBe(2);
+    expect((await searchOwn('local-user', 'knicks')).slabs).toEqual([]);
+  });
+
+  it("shows known things others logged, but never their own wording", async () => {
+    const { slabs, authors } = await searchOthers('local-user', 'takes two');
+    expect(slabs.map((slab) => slab.title)).toEqual(['It Takes Two']);
+    expect(authors.get(slabs[0].id)).toBe('other');
+    expect((await searchOthers('other-user', 'birthday')).slabs).toEqual([]);
+  });
+
+  it('finds people by part of their name, but not yourself', async () => {
+    expect(await searchPeople('local-user', '@OTH')).toMatchObject([{ username: 'other', logged: 2, isFollowed: false }]);
+    expect(await searchPeople('local-user', 'me')).toEqual([]);
   });
 });

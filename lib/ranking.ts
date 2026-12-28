@@ -52,33 +52,3 @@ export function moveTo(order: string[], id: string, slot: number): string[] {
   const rest = order.filter((other) => other !== id);
   return [...rest.slice(0, slot), id, ...rest.slice(slot)];
 }
-
-/** If the lower-ranked one won, it moves to just above the one it beat. Otherwise nothing moves. */
-export function applyResult(order: string[], winnerId: string, loserId: string): string[] {
-  const winner = order.indexOf(winnerId);
-  const loser = order.indexOf(loserId);
-  if (winner === -1 || loser === -1 || winner < loser) return order;
-  return moveTo(order, winnerId, loser);
-}
-
-export function pairKey(a: string, b: string): string {
-  return a < b ? `${a}|${b}` : `${b}|${a}`;
-}
-
-/**
- * Two things worth comparing: close together in the stack, and not compared before. When every close
- * pair has been played it returns null, so the page can say so instead of repeating questions.
- */
-export function nextPair(order: string[], played: Set<string>, random: () => number = Math.random): [string, string] | null {
-  for (const distance of [1, 2, 3]) {
-    const pairs: [string, string][] = [];
-    for (let i = 0; i + distance < order.length; i += 1) {
-      if (!played.has(pairKey(order[i], order[i + distance]))) pairs.push([order[i], order[i + distance]]);
-    }
-    if (pairs.length > 0) {
-      const [a, b] = pairs[Math.floor(random() * pairs.length)];
-      return random() < 0.5 ? [a, b] : [b, a];
-    }
-  }
-  return null;
-}

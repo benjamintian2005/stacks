@@ -1,4 +1,4 @@
-export const CATEGORIES = ['SPORTS', 'MUSIC', 'STAGE', 'OUTDOORS', 'PLACES', 'FOOD', 'OTHER'] as const;
+export const CATEGORIES = ['SPORTS', 'MUSIC', 'STAGE', 'OUTDOORS', 'PLACES', 'FOOD', 'GAMES', 'BOOKS', 'OTHER'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 export const CATEGORY_LABEL: Record<Category, string> = {
@@ -8,6 +8,8 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   OUTDOORS: 'Outdoors',
   PLACES: 'Places',
   FOOD: 'Food',
+  GAMES: 'Games',
+  BOOKS: 'Books',
   OTHER: 'Everything else',
 };
 
@@ -19,6 +21,8 @@ export const CATEGORY_COLOR: Record<Category, string> = {
   OUTDOORS: 'bg-outdoors',
   PLACES: 'bg-places',
   FOOD: 'bg-food',
+  GAMES: 'bg-games',
+  BOOKS: 'bg-books',
   OTHER: 'bg-other',
 };
 

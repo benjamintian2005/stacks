@@ -5,6 +5,8 @@ import Image from 'next/image';
 import { upload } from '@vercel/blob/client';
 import { Loader2, X } from 'lucide-react';
 import RatingPicker from '@/components/RatingPicker';
+import SearchMapButton from '@/components/SearchMapButton';
+import { suggestionClass, suggestionId, SuggestionText } from '@/components/SuggestionList';
 import { useSuggestions } from '@/components/useSuggestions';
 import { logExperience } from '@/lib/actions/experiences';
 import { CATEGORIES, CATEGORY_COLOR, CATEGORY_LABEL, type Category } from '@/lib/categories';
@@ -12,6 +14,7 @@ import { today } from '@/lib/dates';
 import { autocorrection } from '@/lib/suggest/rank';
 import { guessCategory } from '@/lib/suggest/text';
 import type { Suggestion } from '@/lib/suggest/types';
+import { parseWhen } from '@/lib/suggest/when';
 
 type PendingPhoto = { key: string; previewUrl: string; uploadedUrl?: string; error?: string };
 
@@ -30,33 +33,44 @@ async function uploadPhoto(file: File): Promise<string> {
   return result.url;
 }
 
-export default function LogExperienceForm() {
+export default function LogExperienceForm({ initialText = '', initial = null }: { initialText?: string; initial?: Suggestion | null }) {
   const listId = useId();
-  const [text, setText] = useState('');
-  const [choice, setChoice] = useState<Choice | null>(null);
+  const [text, setText] = useState(initial?.title ?? initialText);
+  const [choice, setChoice] = useState<Choice | null>(initial && { suggestion: initial, title: initial.title, corrected: false });
   const [highlighted, setHighlighted] = useState(-1);
   /** The user moved on from the title, so a sure match may now be swapped in. */
   const [movedOn, setMovedOn] = useState(false);
-  const [category, setCategory] = useState<Category>('OTHER');
-  const [location, setLocation] = useState('');
-  const [experiencedAt, setExperiencedAt] = useState('');
+  const [category, setCategory] = useState<Category>(initial?.category ?? 'OTHER');
+  const [location, setLocation] = useState(initial?.location ?? '');
+  const [experiencedAt, setExperiencedAt] = useState(initial?.date ?? '');
+  /** Once the date is set by hand, nothing overrides it. */
+  const [dateIsMine, setDateIsMine] = useState(false);
   const [rating, setRating] = useState<number | null>(null);
   const [description, setDescription] = useState('');
   const [photos, setPhotos] = useState<PendingPhoto[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const { suggestions, current, status } = useSuggestions(text, choice === null);
+  const { suggestions, current, status, searchMap } = useSuggestions(text, choice === null);
   const best = current ? autocorrection(suggestions) : null;
+  /** Several games or concerts fit, and only the date or place tells them apart. */
+  const nights = suggestions.filter((s) => s.date).length;
 
   // The server doesn't know the user's time zone, so "today" has to be filled in here.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => setExperiencedAt((date) => date || today()), []);
 
+  /** "...last night" fills in yesterday. Anything vaguer than one day is left at today. */
+  const dayMentioned = () => {
+    const when = parseWhen(text, today());
+    return when && when.from === when.to ? when.from : today();
+  };
+
   const pick = (suggestion: Suggestion, corrected: boolean) => {
     setChoice({ suggestion, title: suggestion.title, corrected });
     setCategory(suggestion.category);
     if (suggestion.date) setExperiencedAt(suggestion.date);
+    else if (!dateIsMine) setExperiencedAt(dayMentioned());
     setLocation(suggestion.location ?? '');
     setHighlighted(-1);
   };
@@ -67,8 +81,8 @@ export default function LogExperienceForm() {
     if (choice?.suggestion) {
       // Undoing a match also undoes what it filled in.
       setLocation('');
-      if (choice.suggestion.date) setExperiencedAt(today());
     }
+    if (!dateIsMine) setExperiencedAt(dayMentioned());
     setChoice({ suggestion: null, title, corrected: false });
     setCategory(guessCategory(title));
     setHighlighted(-1);
@@ -190,24 +204,21 @@ export default function LogExperienceForm() {
               setMovedOn(false);
             }}
             onKeyDown={onTitleKeyDown}
-            placeholder="Brazil Morocco World Cup game"
+            placeholder="Knicks Celtics game last night"
             className="field min-h-14 text-lg font-semibold"
           />
 
           <ul id={listId} role="listbox" aria-label="Did you mean" className="mt-2 space-y-0.5 overflow-hidden rounded-lg">
             {suggestions.map((s, i) => (
               <li
-                key={`${s.source}-${s.key ?? s.title}`}
+                key={suggestionId(s)}
                 id={`${listId}-${i}`}
                 role="option"
                 aria-selected={highlighted === i}
                 onClick={() => pick(s, false)}
-                className={`flex min-h-14 cursor-pointer flex-col justify-center px-4 py-2 text-slab ${CATEGORY_COLOR[s.category]} ${
-                  highlighted === i ? 'outline-3 -outline-offset-4 outline-slab' : ''
-                }`}
+                className={`${suggestionClass(s)} ${highlighted === i ? 'outline-3 -outline-offset-4 outline-slab' : ''}`}
               >
-                <span className="title text-xl">{s.title}</span>
-                <span className="text-sm font-medium leading-tight">{s.detail}</span>
+                <SuggestionText suggestion={s} />
               </li>
             ))}
             {suggestions.length > 0 && (
@@ -226,9 +237,11 @@ export default function LogExperienceForm() {
           </ul>
           <p role="status" className="mt-1 min-h-6 text-sm text-mute">
             {status === 'waiting' && suggestions.length === 0 && 'Looking for a match…'}
+            {status === 'done' && !best && nights > 1 && 'Not there? Add the date, like “May 12”, or the place.'}
             {status === 'done' && suggestions.length === 0 && 'Nothing by that name. Your own words work fine.'}
             {status === 'failed' && suggestions.length === 0 && "Couldn't look that up right now. Your own words work fine."}
           </p>
+          {(status === 'done' || status === 'failed') && !best && nights === 0 && <SearchMapButton key={text} onSearch={searchMap} />}
         </div>
       )}
 
@@ -249,7 +262,10 @@ export default function LogExperienceForm() {
             id="experiencedAt"
             type="date"
             value={experiencedAt}
-            onChange={(e) => setExperiencedAt(e.target.value)}
+            onChange={(e) => {
+              setExperiencedAt(e.target.value);
+              setDateIsMine(true);
+            }}
             className="field appearance-none"
           />
         </div>

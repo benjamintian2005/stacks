@@ -15,7 +15,7 @@ Live at **https://stacks-mu-seven.vercel.app**.
 
 Mutations go through Server Actions (`lib/actions/*.ts`); data reads happen directly in Server Components.
 There's no separate REST/GraphQL API layer, except `app/api/upload/route.ts`, which issues short-lived
-client-upload tokens for Vercel Blob, and `app/api/suggest/route.ts`, which answers as you type.
+client-upload tokens for Vercel Blob, and `app/api/suggest`, which answers as you type.
 
 ## Try it on your own computer
 
@@ -64,22 +64,31 @@ in `lib/db.ts`.
   place filled in when those are known. A sure match replaces your text once you move on, and "Use my words" undoes
   it. Then a rating, plus optional photos and a note.
 - **Ranking**: the rating decides roughly where something lands in your stack; up to four "which was better?"
-  matchups decide exactly where. `/versus` keeps asking about close neighbours. If the lower one wins, it moves
-  to just above the one it beat. The rules are in `lib/ranking.ts`.
+  matchups decide exactly where. The rules are in `lib/ranking.ts`.
+- **Search** (`/search`): people, your own entries (typos are fine), what others logged, and anything new to log.
+  Entries in someone's own words only show on their profile, never in other people's search results.
 - **Your stack** (`/`): everything you've ranked, best first, or by date, filtered by kind.
 - **Social**: follow/unfollow, a feed (`/feed`) of recent experiences from people you follow, likes and
   comments on experiences.
 - **Profile browsing**: `/u/[username]` shows a user's bio and their logged experiences, with a follow
   button.
 - **Where matches come from** (`lib/suggest`): things you logged before; every men's World Cup match since 1990
-  ([openfootball](https://github.com/openfootball/worldcup.json), public domain, stored in this repo); Wikipedia;
-  and OpenStreetMap places through [Photon](https://photon.komoot.io). The last two are free, need no key, and
-  are called from the browser, so what you type in the title box is sent to them.
+  ([openfootball](https://github.com/openfootball/worldcup.json), public domain, stored in this repo); and these
+  free services that need no key:
+  - ESPN's schedules for single games: NBA, WNBA, NFL, MLB, NHL, college football and basketball, and soccer. This is
+    ESPN's own public data service but not an official API, so it could change without notice. Our server asks it.
+    Team names live in `lib/suggest/data/teams.json`; refresh them with `node scripts/update-teams.mjs`.
+  - Wikipedia for movies, shows, books, albums, games, artists, landmarks and events, and for the dates of concert
+    tours, read from the tables in tour articles.
+  - OpenStreetMap for restaurants and places, through [Photon](https://photon.komoot.io) while typing and Nominatim
+    when you tap "Search the map" (its rules don't allow searching while someone types).
+
+  Wikipedia and OpenStreetMap are called from the browser, so what you type in the title box is sent to them.
 - `loading.tsx` skeletons on the data-heavy routes (feed, experience detail, profile) so navigation doesn't
   show a blank page while Prisma queries resolve.
 
 Known gaps, by design (not oversights):
-- Single games are only known for the World Cup. Other sports match the team ("New York Knicks game") or the event.
+- Exact concert nights are only known for tours with a Wikipedia article. Otherwise it is "Artist live" plus a place.
 - No logged-out browsing — every route except `/sign-in`, `/sign-up`, and `/welcome` requires a session.
 - No avatar/banner upload UI (would reuse the same Vercel Blob upload path as experience photos).
 - Clerk is still running in development mode (test API keys) — a production Clerk instance needs a

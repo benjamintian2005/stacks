@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answerPlacement, applyResult, moveTo, nextPair, opponentIndex, pairKey, slotForRating, startPlacement } from '@/lib/ranking';
+import { answerPlacement, moveTo, opponentIndex, slotForRating, startPlacement } from '@/lib/ranking';
 
 describe('slotForRating', () => {
   it('lands between higher and lower ratings', () => {
@@ -49,33 +49,8 @@ describe('placement', () => {
   });
 });
 
-describe('applyResult', () => {
-  it('moves an upset winner to just above the one it beat', () => {
-    expect(applyResult(['a', 'b', 'c', 'd'], 'd', 'b')).toEqual(['a', 'd', 'b', 'c']);
-  });
-
-  it('changes nothing when the favourite wins or an id is unknown', () => {
-    const order = ['a', 'b', 'c'];
-    expect(applyResult(order, 'a', 'c')).toBe(order);
-    expect(applyResult(order, 'x', 'c')).toBe(order);
-  });
-
-  it('moveTo counts slots without the moved item', () => {
+describe('moveTo', () => {
+  it('counts slots without the moved item', () => {
     expect(moveTo(['a', 'b', 'c'], 'a', 2)).toEqual(['b', 'c', 'a']);
-  });
-});
-
-describe('nextPair', () => {
-  it('asks about neighbours first, never repeats, then stops', () => {
-    const order = ['a', 'b', 'c'];
-    const played = new Set<string>();
-    const asked: string[] = [];
-    for (let pair = nextPair(order, played); pair; pair = nextPair(order, played)) {
-      played.add(pairKey(...pair));
-      asked.push(pairKey(...pair));
-    }
-    expect(asked.slice(0, 2).sort()).toEqual(['a|b', 'b|c']);
-    expect(asked).toHaveLength(3);
-    expect(nextPair(['a'], new Set())).toBeNull();
   });
 });

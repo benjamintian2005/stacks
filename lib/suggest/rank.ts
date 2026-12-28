@@ -1,32 +1,36 @@
-import type { Suggestion } from './types';
 import { normalize } from './text';
+import type { Suggestion } from './types';
 
 const WORTH_SHOWING = 0.55;
+/** Next to an excellent match, things that only look a bit like it are noise. */
+const EXCELLENT = 0.95;
+const WORTH_SHOWING_THEN = 0.75;
 const SURE = 0.85;
 const CLEAR_LEAD = 0.04;
 /** Restaurants and bars share names all over the world, so one has to stand out much more. */
-const CLEAR_LEAD_FOR_PLACES = 0.2;
-
+const CLEAR_LEAD_FOR_FOOD_AND_PLACES = 0.15;
 const MOST = 6;
 /** With a sure match on top, a couple of alternatives are enough. */
 const MOST_WHEN_SURE = 3;
 
+function isSame(a: Suggestion, b: Suggestion): boolean {
+  if (a.key !== null && a.key === b.key) return true;
+  if (normalize(a.title) !== normalize(b.title)) return false;
+  // Two nights of one tour, or two meetings of the same teams, are different things.
+  if (a.date || b.date) return a.date === b.date;
+  return a.source !== b.source || a.detail === b.detail;
+}
+
 /** Best first, without weak matches or the same thing twice. */
 export function mergeSuggestions(suggestions: Suggestion[]): Suggestion[] {
   // "World Cup game" is waiting for a team; look-alikes from the web would only be noise.
-  const vague = suggestions.some((suggestion) => suggestion.vague);
-  const candidates = vague ? suggestions.filter((s) => s.vague || s.source === 'yours') : suggestions;
+  const needsTeam = suggestions.some((s) => s.vague && s.source === 'worldcup');
+  const candidates = needsTeam ? suggestions.filter((s) => s.vague || s.source === 'yours') : suggestions;
 
   const kept: Suggestion[] = [];
   for (const suggestion of [...candidates].sort((a, b) => b.score - a.score)) {
-    if (suggestion.score < WORTH_SHOWING) break;
-    const duplicate = kept.some(
-      (other) =>
-        (suggestion.key !== null && other.key === suggestion.key) ||
-        (normalize(other.title) === normalize(suggestion.title) &&
-          (other.source !== suggestion.source || other.detail === suggestion.detail)),
-    );
-    if (!duplicate) kept.push(suggestion);
+    if (suggestion.score < (kept[0]?.score >= EXCELLENT ? WORTH_SHOWING_THEN : WORTH_SHOWING)) break;
+    if (!kept.some((other) => isSame(other, suggestion))) kept.push(suggestion);
     if (kept.length === MOST) break;
   }
   return autocorrection(kept) ? kept.slice(0, MOST_WHEN_SURE) : kept;
@@ -39,7 +43,7 @@ export function mergeSuggestions(suggestions: Suggestion[]): Suggestion[] {
 export function autocorrection(suggestions: Suggestion[]): Suggestion | null {
   const [first, second] = suggestions;
   if (!first || first.vague || first.score < SURE) return null;
-  const lead = first.source === 'places' ? CLEAR_LEAD_FOR_PLACES : CLEAR_LEAD;
+  const lead = first.source === 'places' || first.category === 'FOOD' ? CLEAR_LEAD_FOR_FOOD_AND_PLACES : CLEAR_LEAD;
   if (second && first.score - second.score < lead) return null;
   return first;
 }

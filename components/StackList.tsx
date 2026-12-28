@@ -5,7 +5,17 @@ import { formatDay } from '@/lib/dates';
 import type { Slab } from '@/lib/stack';
 
 /** One coloured slab per experience, touching like a real stack. The top three stand taller. */
-export default function StackList({ slabs, places }: { slabs: Slab[]; places?: Map<string, number> }) {
+export default function StackList({
+  slabs,
+  places,
+  authors,
+}: {
+  slabs: Slab[];
+  /** Rank by experience id. */
+  places?: Map<string, number>;
+  /** Username by experience id, for lists that mix people. */
+  authors?: Map<string, string>;
+}) {
   return (
     <ol className="space-y-0.5 overflow-hidden rounded-lg">
       {slabs.map((slab) => {
@@ -29,7 +39,7 @@ export default function StackList({ slabs, places }: { slabs: Slab[]; places?: M
                 <span className="title">{slab.title}</span>
                 <span className="text-sm font-medium leading-tight">
                   <span className="sr-only">{CATEGORY_LABEL[slab.category]}, </span>
-                  {[formatDay(slab.experiencedAt), slab.location].filter(Boolean).join(', ')}
+                  {[authors?.has(slab.id) && `@${authors.get(slab.id)}`, formatDay(slab.experiencedAt), slab.location].filter(Boolean).join(', ')}
                 </span>
               </span>
               {photo && (

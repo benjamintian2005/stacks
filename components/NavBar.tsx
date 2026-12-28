@@ -2,13 +2,13 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Layers, Plus, Swords, User, Users } from 'lucide-react';
+import { Layers, Plus, Search, User, Users } from 'lucide-react';
 
 export default function NavBar({ username }: { username: string }) {
   const pathname = usePathname();
   const items = [
-    { href: '/', label: 'Stack', icon: Layers, active: pathname === '/' },
-    { href: '/versus', label: 'Versus', icon: Swords, active: pathname.startsWith('/versus') || pathname.startsWith('/rank') },
+    { href: '/', label: 'Stack', icon: Layers, active: pathname === '/' || pathname.startsWith('/rank') },
+    { href: '/search', label: 'Search', icon: Search, active: pathname === '/search' },
     { href: '/log', label: 'Log', icon: Plus, active: pathname === '/log' },
     { href: '/feed', label: 'Feed', icon: Users, active: pathname === '/feed' },
     { href: `/u/${username}`, label: 'You', icon: User, active: pathname === `/u/${username}` || pathname === '/settings' },

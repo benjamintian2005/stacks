@@ -19,6 +19,8 @@ enum ExperienceCategory {
   OUTDOORS
   PLACES
   FOOD
+  GAMES
+  BOOKS
   OTHER
 }
 
@@ -54,8 +56,8 @@ model Experience {
   createdAt     DateTime @default(now())
 
   category   ExperienceCategory @default(OTHER)
-  /// Which known thing this is, e.g. "worldcup:2026-06-13:brazil-morocco", "wikipedia:36581929" or
-  /// "osm:N931799207". Null when the user kept their own wording.
+  /// Which known thing this is, e.g. "worldcup:2026-06-13:brazil-morocco", "game:nba:401772994",
+  /// "wikipedia:36581929" or "osm:N931799207". Null when the user kept their own wording.
   catalogKey String?
   /// 1-10, the user's own score. Null means not rated yet.
   rating     Int?

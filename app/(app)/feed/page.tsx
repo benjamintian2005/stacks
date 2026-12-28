@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import ExperienceCard from '@/components/ExperienceCard';
 import { requireUserId } from '@/lib/auth';
 import { getDb } from '@/lib/db';
@@ -26,11 +27,14 @@ export default async function FeedPage() {
     <div className="page">
       <h1 className="title mb-4 text-4xl">Feed</h1>
       {experiences.length === 0 && (
-        <p className="text-lg">
-          {following.length === 0
-            ? "You're not following anyone yet. Open someone's profile to follow them."
-            : "The people you follow haven't logged anything yet."}
-        </p>
+        <>
+          <p className="text-lg">
+            {following.length === 0 ? "You're not following anyone yet." : "The people you follow haven't logged anything yet."}
+          </p>
+          <Link href="/search" className="btn btn-main mt-6">
+            Find people
+          </Link>
+        </>
       )}
       <div className="space-y-5">
         {experiences.map((experience) => (
