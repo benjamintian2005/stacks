@@ -30,5 +30,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="font-sans antialiased">{children}</body>
     </html>
   );
-  return isLocalMode ? page : <ClerkProvider afterSignOutUrl="/sign-in">{page}</ClerkProvider>;
+  if (isLocalMode) return page;
+  return (
+    <ClerkProvider signInUrl="/sign-in" signUpUrl="/sign-up" afterSignOutUrl="/sign-in">
+      {page}
+    </ClerkProvider>
+  );
 }
