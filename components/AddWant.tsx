@@ -7,12 +7,16 @@ import { addWant } from '@/lib/actions/wants';
 import { today } from '@/lib/dates';
 import { parseQuery } from '@/lib/suggest/query';
 import { autocorrection } from '@/lib/suggest/rank';
+import { WHY_NOT, type Reason } from '@/lib/suggest/stackable';
 import { guessCategory, placeLabel } from '@/lib/suggest/text';
 import type { Suggestion } from '@/lib/suggest/types';
 import { inOwnWords, isActivity } from '@/lib/suggest/verbs';
 import { asDone, canStillDo, planName, withoutWanting } from '@/lib/suggest/wish';
 
-/** "Swim with manatees in Florida": works out what that is the same way logging does, then puts it on the list. */
+/** A plan isn't finished yet, but it has to be something that can be. */
+const WHY_NOT_WANT: Record<Reason, string> = { ...WHY_NOT, unfinished: 'Make it something you can finish, so that one day you can say “I did it”.' };
+
+/** "Swim with manatees in Florida": works out what that is the same way stacking does, then puts it on the list. */
 export default function AddWant({ areaName }: { areaName: string | null }) {
   const [text, setText] = useState('');
   /** "Add" was tapped, maybe while we were still working out what this is. */
@@ -23,10 +27,10 @@ export default function AddWant({ areaName }: { areaName: string | null }) {
   const formRef = useRef<HTMLFormElement>(null);
 
   const done = asDone(text);
-  const { suggestions, current, unsure, status } = useSuggestions(done, areaName, { withAi: true });
-  // Tours ask for the exact night when logging. A plan doesn't have one yet.
+  const { suggestions, mayCorrect, reason, passed, status } = useSuggestions(done, areaName, { withAi: true });
+  // Tours ask for the exact night when stacking. A plan doesn't have one yet.
   const options = suggestions.filter((s) => s.key !== null && canStillDo(s.key)).map((s) => ({ ...s, detail: s.detail.replace(/\. Add the city.*$/, '') }));
-  const best = current && !unsure ? autocorrection(options) : null;
+  const best = mayCorrect ? autocorrection(options) : null;
 
   const add = (choice: Suggestion | null) => {
     setIsAdding(false);
@@ -40,6 +44,7 @@ export default function AddWant({ areaName }: { areaName: string | null }) {
         detail: choice && choice.source !== 'others' && choice.source !== 'yours' && !isActivity(choice.key) ? choice.detail.slice(0, 300) : '',
         verb: thing.verb ?? null,
         category: thing.category,
+        passed: choice ? choice.source === 'ai' : passed,
         location: place || null,
       }).catch(() => ({ error: "That didn't save. Check your connection and try again." }));
       setMessage(failed ? failed.error : `Added “${planName(thing.key!, thing.title)}”.`);
@@ -48,14 +53,14 @@ export default function AddWant({ areaName }: { areaName: string | null }) {
   };
 
   // "Add" was tapped while we were still working it out: submit as soon as it is clear what it is.
-  const isClear = status !== 'waiting' && (best !== null || options.length === 0);
+  const isClear = status !== 'waiting' && (best !== null || (options.length === 0 && !reason));
   if (isAdding && status !== 'waiting' && !isClear) setIsAdding(false);
   useEffect(() => {
     if (isAdding && isClear) formRef.current?.requestSubmit();
   }, [isAdding, isClear]);
 
   const waiting = isAdding && status === 'waiting';
-  const mustChoose = !best && options.length > 0 && status === 'done';
+  const mustChoose = !best && !reason && options.length > 0 && status === 'done';
 
   return (
     <form
@@ -110,7 +115,7 @@ export default function AddWant({ areaName }: { areaName: string | null }) {
         </ul>
       )}
       <p role="status" className="mt-1 min-h-6 text-sm text-mute">
-        {message || (waiting ? 'Working out what that is…' : mustChoose ? 'Which one is it?' : '')}
+        {message || (waiting ? 'Working out what that is…' : mustChoose ? 'Which one is it?' : reason && text.trim() && !best ? WHY_NOT_WANT[reason] : '')}
       </p>
     </form>
   );

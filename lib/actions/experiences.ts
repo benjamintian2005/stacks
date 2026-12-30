@@ -20,6 +20,8 @@ const logSchema = z.object({
   thing: z.object({ key: z.string().min(1).max(200), title: z.string().max(200), detail: z.string().max(300), date: z.iso.date().nullable() }).nullable(),
   /** "went", "listened to". Empty when the title starts with its own: "jumped off a cliff". */
   verb: z.string().trim().max(40).regex(/^[\p{L}' -]*$/u),
+  /** The form asked the AI, and this passed. The form is also what stops things that don't, see lib/suggest/stackable.ts. */
+  passed: z.boolean(),
   reaction: z.enum(REACTIONS, 'Did you like it?'),
   description: z.string().trim().max(5000, 'That note is too long'),
   location: z.string().trim().max(200, 'That place name is too long'),
@@ -33,13 +35,13 @@ export async function logExperience(input: LogExperienceInput): Promise<{ error:
   const userId = await requireUserId();
   const parsed = logSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Something is missing' };
-  const { photoUrls, description, location, experiencedAt, title, verb, category, reaction } = parsed.data;
+  const { photoUrls, description, location, experiencedAt, title, verb, category, reaction, passed } = parsed.data;
 
   const known = parsed.data.thing;
   const key = await saveThing(
     known && !isActivity(known.key)
-      ? { ...known, category, verb: null, location: location || null }
-      : { key: didKey(title), title, category, verb, detail: '', date: null, location: null },
+      ? { ...known, category, verb: null, location: location || null, passed }
+      : { key: didKey(title), title, category, verb, detail: '', date: null, location: null, passed },
   );
 
   const { id, rivals } = await getDb().$transaction(async (tx) => {

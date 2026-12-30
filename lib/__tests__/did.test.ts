@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIVITIES, searchActivities } from '@/lib/suggest/activities';
+import { ACTIVITIES, activityCalled, searchActivities } from '@/lib/suggest/activities';
 import { parseQuery } from '@/lib/suggest/query';
 import { autocorrection, isSettled, mergeSuggestions } from '@/lib/suggest/rank';
 import type { Suggestion } from '@/lib/suggest/types';
-import { applyReading, toReading, toRequest } from '@/lib/suggest/understand';
+import { applyReading, failedTest } from '@/lib/suggest/reading';
+import { whyNot } from '@/lib/suggest/stackable';
+import { toReading, toRequest } from '@/lib/suggest/understand';
 import { chooseVerb, didKey, inOwnWords, nameOf, sentence, typedVerb } from '@/lib/suggest/verbs';
 
 const TODAY = '2026-12-29';
@@ -22,11 +24,35 @@ describe('activities', () => {
     ['took a pottery class', 'did:pottery-class', undefined],
     ['got a tattoo', 'did:tattoo', undefined],
     ['karoke', 'did:karaoke', undefined],
+    ['hot springs in japan', 'did:hot-spring', 'japan'],
+    ['played pool at murphys', 'did:billiard', 'murphys'],
+    ["dan's birthday", 'did:birthday-party', undefined],
+    ["went to my sister's wedding in cancun", 'did:wedding', 'cancun'],
+    ["jake's going away party", 'did:going-away-party', undefined],
     ['ran a marathon', 'did:marathon', undefined],
   ])('"%s"', (text, key, place) => {
     const best = autocorrection(mergeSuggestions(searchActivities(query(text))));
     expect(best?.key).toBe(key);
     expect(best?.location?.toLowerCase()).toBe(place);
+  });
+
+  // Every seventh wording: all of them take half a minute.
+  it('are found under every name they have', () => {
+    const wordings = ACTIVITIES.flatMap((a) => [`${a.verb} ${a.name}`.trim(), ...a.also].map((text) => ({ text, key: a.key }))).filter((_, i) => i % 7 === 0);
+    expect(wordings.filter(({ text, key }) => autocorrection(mergeSuggestions(searchActivities(query(text))))?.key !== key)).toEqual([]);
+  }, 30_000);
+
+  it.each([
+    ['piano', 'only half of a piano lesson'],
+    ['went to the masters', 'golf, not a degree'],
+    ['fishing game', 'not fishing'],
+    ['saw a kangaroo', 'not feeding one'],
+    ['house', 'could be anything'],
+  ])('leave "%s" alone: %s', (text) => expect(autocorrection(mergeSuggestions(searchActivities(query(text))))).toBeNull());
+
+  it('keep a place that is part of the name', () => {
+    expect(searchActivities(query('slept in a cabin in the woods'))[0]).toMatchObject({ key: 'did:slept-in-cabin-in-wood', location: undefined });
+    expect(searchActivities(query('went on a safari in kenya'))[0]).toMatchObject({ key: 'did:safari', location: 'Kenya' });
   });
 
   it('beat a series of the same name, unless it was watched', () => {
@@ -35,10 +61,12 @@ describe('activities', () => {
     expect(autocorrection(mergeSuggestions([series, ...searchActivities(query('watched camping'))]))?.key).toBe('wikipedia:1');
   });
 
-  it('are listed once each, and read well', () => {
-    expect(new Set(ACTIVITIES.map((a) => a.key)).size).toBe(ACTIVITIES.length);
+  it('are a lot, listed once each, and read well', () => {
+    expect(ACTIVITIES.length).toBeGreaterThan(1500);
+    const wordings = ACTIVITIES.flatMap((a) => [a.name, ...a.also].map(didKey));
+    expect(wordings.filter((wording, i) => wordings.indexOf(wording) !== i)).toEqual([]);
     for (const { verb, name, category } of ACTIVITIES) {
-      expect(verb).toMatch(/^[a-z ]+$/);
+      expect(verb).toMatch(/^[a-z ]*$/);
       expect(name.length).toBeGreaterThan(2);
       expect(category).toMatch(/^[A-Z]+$/);
       expect(`${verb} ${name}`).not.toMatch(/\ba an?\b|\bto to\b/);
@@ -68,7 +96,31 @@ describe('verbs', () => {
     expect(chooseVerb(album, 'went to')).toBe('went to');
     expect([album, singer].map((thing) => chooseVerb(thing, null))).toEqual(['listened to', 'saw']);
     expect(sentence({ verb: null, title: 'Taylor Swift live', catalogKey: 'wikipedia:3', category: 'MUSIC' })).toBe('saw');
-    expect(sentence({ verb: null, title: 'nap', catalogKey: 'did:nap', category: 'OTHER' })).toBe('logged');
+    expect(sentence({ verb: null, title: 'nap', catalogKey: 'did:nap', category: 'OTHER' })).toBe('stacked');
+  });
+});
+
+describe('what is stackable', () => {
+  it.each([
+    ['learning guitar', 'unfinished'],
+    ["I'm training for a marathon", 'unfinished'],
+    ['still working on my novel', 'unfinished'],
+    ['want to go skydiving', 'unfinished'],
+    ['brushed my teeth', 'everyday'],
+    ['I took a shower this morning', 'everyday'],
+    ['went to work', 'everyday'],
+    ['did laundry', 'everyday'],
+    ['went grocery shopping', 'everyday'],
+  ])('"%s" is not: %s', (text, reason) => expect(whyNot(query(text))).toBe(reason));
+
+  it.each(['went skydiving', 'learned to surf', 'climbing gym', 'took a shower under a waterfall', 'lunch at Katz', 'training day', 'ran a marathon', 'went to the 2026 World Cup Brazil-Morocco', 'it takes two', 'worked at a circus'])(
+    '"%s" is, or needs a closer look',
+    (text) => expect(whyNot(query(text))).toBeNull(),
+  );
+
+  it('covers the whole word bank', () => {
+    const failing = ACTIVITIES.filter(({ verb, name }) => whyNot(query(`${verb} ${name}`.trim())));
+    expect(failing.map(({ name }) => name)).toEqual([]);
   });
 });
 
@@ -76,7 +128,7 @@ describe('own words', () => {
   it.each([
     ['Jumped off a bridge in portland', '', 'jumped off a bridge', 'did:jumped-off-bridge', 'portland'],
     ['Went noodling', 'went', 'noodling', 'did:noodling', null],
-    ['Beach day', 'logged', 'beach day', 'did:beach-day', null],
+    ['Porch day', 'stacked', 'porch day', 'did:porch-day', null],
     ['Swam with manatees in Florida', '', 'swam with manatees', 'did:swam-with-manatee', 'Florida'],
     ['built a fort with my cousins', '', 'built a fort', 'did:built-fort', null],
     ['Went to Burning Man', 'went to', 'Burning Man', 'did:burning-man', null],
@@ -98,7 +150,7 @@ describe('what the AI says', () => {
     { key: 'wikipedia:1', title: 'Zeldathon', detail: 'Charity marathon', category: 'GAMES', source: 'wikipedia', score: 0.92 },
     { key: 'wikipedia:2', title: 'The Legend of Zelda', detail: 'Video game series', category: 'GAMES', source: 'wikipedia', score: 0.86 },
   ];
-  const answer = (over: object) => JSON.stringify({ answer: 'candidate', number: 2, name: '', verb: 'played', kind: 'GAMES', place: '', ...over });
+  const answer = (over: object) => JSON.stringify({ test: 'passes', answer: 'candidate', number: 2, name: '', verb: 'played', kind: 'GAMES', place: '', ...over });
 
   it('can pick a candidate, which then wins', () => {
     const chosen = applyReading(toReading(answer({}), 2), candidates);
@@ -120,12 +172,30 @@ describe('what the AI says', () => {
     expect(say({ name: 'a birthday party', verb: 'went to' })).toMatchObject({ verb: 'went to', name: 'a birthday party' });
     expect(say({ name: 'built a treehouse', verb: '' })).toMatchObject({ verb: '', name: 'built a treehouse' });
     expect(say({ name: 'swimming with dolphins', verb: 'went' })).toMatchObject({ verb: 'went', name: 'swimming with dolphins' });
-    expect(say({ name: 'speed dating', verb: '' })).toMatchObject({ verb: 'did', name: 'speed dating' });
-    expect(say({ name: 'swam with manatees', verb: 'went' })).toMatchObject({ verb: '', name: 'swam with manatees' });
+    expect(say({ name: 'speed knitting', verb: '' })).toMatchObject({ verb: 'did', name: 'speed knitting' });
+    expect(say({ name: 'swam with otters', verb: 'went' })).toMatchObject({ verb: '', name: 'swam with otters' });
+    expect(say({ name: 'teach a dog to sit', verb: 'taught' })).toMatchObject({ verb: '', name: 'taught a dog to sit' });
+    expect(say({ name: 'seeing an ex', verb: 'saw' })).toMatchObject({ verb: 'saw', name: 'an ex' });
+    expect(say({ name: 'visiting hot springs', verb: 'went to' })).toMatchObject({ verb: 'went to', name: 'a hot spring', known: true });
+    expect(say({ name: 'working on a boat', verb: 'worked on' })).toMatchObject({ verb: '', name: 'worked on a boat' });
     expect(say({ name: 'a movie', verb: 'watched' })).toEqual({ answer: 'unclear' });
   });
 
+  it('says what fails, and what comes closest', () => {
+    const guitar = toReading(answer({ test: 'unfinished', answer: 'activity', number: 0, name: 'guitar lesson', verb: 'took' }), 2);
+    expect(guitar).toMatchObject({ fails: 'unfinished', name: 'a guitar lesson' });
+    expect(applyReading(guitar, [])).toMatchObject([{ key: 'did:guitar-lesson' }]);
+    const teeth = toReading(answer({ test: 'everyday', answer: 'none', number: 0, verb: '' }), 2);
+    expect([failedTest(teeth), applyReading(teeth, candidates)]).toEqual(['everyday', []]);
+    expect(failedTest(toReading(answer({ answer: 'activity', name: 'skydiving', verb: 'went' }), 2))).toBeNull();
+    // A film is a film, whatever it thinks of the test.
+    expect(failedTest(toReading(answer({ test: 'everyday' }), 2))).toBeNull();
+    // "None" without a reason helps nobody.
+    expect(toReading(answer({ answer: 'none' }), 2)).toBeNull();
+  });
+
   it('uses the name an activity already has', () => {
+    expect(toReading(answer({ answer: 'activity', number: 0, name: 'parachuting', verb: 'went' }), 2)).toMatchObject({ name: 'skydiving' });
     const said = answer({ answer: 'activity', number: 0, name: 'pottery class', verb: 'did' });
     expect(applyReading(toReading(said, 2), candidates)).toMatchObject([{ title: 'a pottery class', verb: 'took' }]);
   });
@@ -145,7 +215,8 @@ describe('what the AI says', () => {
     expect(settled('went skydiving')).toBe(true);
     expect(settled('interstellar', film)).toBe(true);
     expect(settled('billie eilish concert', tour)).toBe(true);
-    expect(settled('swam with manatees')).toBe(false);
+    expect(settled('swam with manatees')).toBe(true);
+    expect(settled('swam with otters')).toBe(false);
     expect(settled('zelda game', candidates[0])).toBe(false);
     expect(settled('something odd')).toBe(false);
   });

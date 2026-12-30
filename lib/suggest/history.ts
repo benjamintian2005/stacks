@@ -16,7 +16,7 @@ export function searchHistory(query: string, past: PastExperience[], limit = 3):
       key: item.catalogKey,
       title: item.title,
       verb: isActivity(item.catalogKey) ? (item.verb ?? undefined) : undefined,
-      detail: 'You logged this before',
+      detail: 'You stacked this before',
       category: item.category,
       // Going skydiving again doesn't mean going to the same place again.
       location: isActivity(item.catalogKey) ? undefined : (item.location ?? undefined),

@@ -13,7 +13,7 @@ import { findPosts } from '@/lib/posts';
 import type { Reaction } from '@/lib/ranking';
 import { didKey } from '@/lib/suggest/verbs';
 import { popularThings, searchPeople } from '@/lib/search';
-import { averageOf, averages, completeThing, getThing, placesOf, recordOf, searchThings } from '@/lib/things';
+import { averageOf, averages, completeThing, getThing, isStackable, placesOf, recordOf, searchThings } from '@/lib/things';
 import { wantersOf, wantsOf } from '@/lib/wants';
 
 // The real server actions and migrations against a real, in-memory Postgres. Only sign-in, Next's
@@ -41,7 +41,7 @@ beforeEach(async () => {
 });
 
 const entry = (title: string, reaction: Reaction, extra: Partial<LogExperienceInput> = {}): LogExperienceInput => ({
-  title, reaction, verb: '', category: 'OTHER', thing: null, description: '', location: '', experiencedAt: '2026-06-13', photoUrls: [], ...extra,
+  title, reaction, verb: '', category: 'OTHER', thing: null, description: '', location: '', experiencedAt: '2026-06-13', photoUrls: [], passed: false, ...extra,
 });
 const known = (key: string, title: string) => ({ thing: { key, title, detail: 'A thing', date: null } });
 
@@ -200,6 +200,18 @@ describe('things people do', () => {
     expect((await getDb().thing.findMany()).map((thing) => [thing.key, thing.title])).toEqual([['did:pottery-class', 'a pottery class']]);
     expect((await logExperience(entry('x', 'FINE', { verb: '<b>' }))).error).toBeTruthy();
     expect((await logExperience(entry('🎉🎉', 'FINE'))).error).toBeTruthy();
+  });
+
+  it('are only suggested to others once they are known to be stackable', async () => {
+    const stackable = async (words: string) => (await searchThings(words)).map(({ thing }) => isStackable(thing));
+    await logExperience(entry('went noodling for eels', 'LIKED'));
+    expect(await stackable('noodling for eels')).toEqual([false]);
+    // The next person's words were checked, and after that it stays that way.
+    await as('other-user', () => logExperience(entry('went noodling for eels', 'FINE', { passed: true })));
+    await as('third-user', () => logExperience(entry('went noodling for eels', 'FINE')));
+    expect(await stackable('noodling for eels')).toEqual([true]);
+    await logExperience(entry('skydiving', 'LIKED', { verb: 'went' }));
+    expect(await stackable('skydiving')).toEqual([true]);
   });
 
   it('have a page before anybody did them, if we know them', async () => {

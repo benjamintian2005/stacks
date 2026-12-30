@@ -14,11 +14,13 @@ const wantSchema = z.object({
   detail: z.string().max(300),
   verb: z.string().trim().max(40).regex(/^[\p{L}' -]*$/u).nullable(),
   category: z.enum(CATEGORIES),
+  /** The form asked the AI, and this passed. */
+  passed: z.boolean().default(false),
   /** Where they want to do it. */
   location: z.string().trim().max(200).nullable(),
 });
 
-export type WantInput = z.infer<typeof wantSchema>;
+export type WantInput = z.input<typeof wantSchema>;
 
 /** Far more than anyone gets round to. */
 const MOST = 500;

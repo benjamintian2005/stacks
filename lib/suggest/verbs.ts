@@ -62,11 +62,13 @@ const PAST: [RegExp, string][] = [
   [/had$/, 'had'],
   [/got an?$/, 'got a'],
   [/(?:went|go|going|been|got|gone) to$/, 'went to'],
+  [/(?:went|go|going|been|gone) on an?$/, 'went on a'],
   [/(?:went|go|going|gone)$/, 'went'],
 ];
 
 export function typedVerb(query: Query): string | null {
-  return PAST.find(([pattern]) => pattern.test(query.lead))?.[1] ?? null;
+  const verb = PAST.find(([pattern]) => pattern.test(query.lead))?.[1] ?? null;
+  return verb?.endsWith(' a') && query.lead.endsWith(' an') ? `${verb}n` : verb;
 }
 
 const LISTEN = ['listened to'];
@@ -100,10 +102,13 @@ export function chooseVerb(thing: Named, typed: string | null): string {
   return typed && (isActivity(thing.key) || options.includes(typed)) ? typed : options[0];
 }
 
+/** For something without a verb of its own: "Sam stacked beach day". */
+export const USUAL_VERB = 'stacked';
+
 /** What to show for a post, including those from before verbs were kept. An empty verb is part of the title. */
 export function sentence(post: { verb: string | null; title: string; catalogKey: string | null; category: Category }): string {
   if (post.verb !== null) return post.verb;
-  return isActivity(post.catalogKey) ? 'logged' : verbsFor(post)[0];
+  return isActivity(post.catalogKey) ? USUAL_VERB : verbsFor(post)[0];
 }
 
 const PAST_TENSE =
@@ -124,5 +129,5 @@ export function inOwnWords(query: Query): { key: string; title: string; verb: st
   const verb = typedVerb(query);
   const title = asInSentence(query.own);
   // "jumped off a cliff" already has its verb. "beach day" has none.
-  return { key: didKey(title), title, verb: verb ?? (startsWithVerb(title) ? '' : 'logged'), place: query.place };
+  return { key: didKey(title), title, verb: verb ?? (startsWithVerb(title) ? '' : USUAL_VERB), place: query.place };
 }

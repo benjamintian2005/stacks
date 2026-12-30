@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'Stacks',
     short_name: 'Stacks',
-    description: 'Log the things you go and do, pit them against each other, and see what your friends thought.',
+    description: 'Stack the things you go and do, pit them against each other, and see what your friends thought.',
     start_url: '/',
     display: 'standalone',
     background_color: '#ffffff',

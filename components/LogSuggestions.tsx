@@ -29,7 +29,7 @@ export default function LogSuggestions({ query, areaName, listed }: { query: str
       </p>
       {(status === 'done' || status === 'failed') && <SearchMapButton key={query} onSearch={searchMap} />}
       <Link href={`/log?q=${encodeURIComponent(query)}`} className="flex min-h-12 items-center font-bold underline underline-offset-4">
-        Log “{query}”
+        Stack “{query}”
       </Link>
     </section>
   );

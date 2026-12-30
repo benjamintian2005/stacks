@@ -110,6 +110,9 @@ model Thing {
   location  String?
   imageUrl  String?
   about     String?
+  /// For things people do that aren't in the word bank: the AI said it passes the tests in
+  /// lib/suggest/stackable.ts. Only then is it suggested to others.
+  passed    Boolean            @default(false)
   /// When Wikipedia was last asked for the picture and text.
   checkedAt DateTime?
   createdAt DateTime           @default(now())

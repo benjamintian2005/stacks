@@ -5,7 +5,7 @@ const LEAD = new RegExp(
   '^(?:(?:so|just|finally|also|today|yesterday|last night)\\s+)*' +
     '(?:(?:i|we|me and \\w+|\\w+ and i|my (?:friends?|family|wife|husband|partner|dad|mom|brother|sister)(?: and i)?)\\s+)?' +
     '(?:(?:just|finally|also|recently)\\s+)*' +
-    '(?:(?:(?:went|go|going|been|got|gone)\\s+(?:to\\s+)?(?:go\\s+)?(?:(?:see|watch|try|eat at|visit|explore|(?:hike|hiking|climb|climbing)(?: up to| up| to| at| in| on)?)\\s+)?' +
+    '(?:(?:(?:went|go|going|been|got|gone)\\s+(?:to\\s+|on\\s+an?\\s+)?(?:go\\s+)?(?:(?:see|watch|try|eat at|visit|explore|(?:hike|hiking|climb|climbing)(?: up to| up| to| at| in| on)?)\\s+)?' +
     '|(?:see|saw|seen|seeing|watched|watching|attended|visited|visiting|did|tried|played|playing|read|reading|finished(?: reading| watching| playing| listening to)?|beat|heard|rode|riding|ran|(?:hiked|hiking|climbed|climbing)(?: up to| up| to| at| in| on)?|explored|toured|binged|rewatched|reread)\\s+' +
     '|(?:listened to|listening to|took an?|taking an?|took|got an?|ate at|ate|(?:had )?(?:dinner|lunch|brunch|drinks) at|(?:had )?breakfast at(?! tiffany)|had|trip to)\\s+))?',
   'i',
@@ -24,6 +24,8 @@ export type Query = {
   full: string;
   /** What was done, without the place, but with any company that might be part of it: "swam with sharks". */
   own: string;
+  /** The same with the place, because it can be part of a name: "slept in a cabin in the woods". */
+  whole: string;
   /** The lead-in that was taken off, in lower case: "i went to". */
   lead: string;
   /** Without the lead-in, the date and "with Dan". */
@@ -50,5 +52,5 @@ export function parseQuery(text: string, today: string): Query {
 
   const split = core.match(PLACE);
   const own = tidy(said.replace(WITH_PEOPLE, '')) || full;
-  return { full, lead, core, subject: split ? split[1] : core, place: split ? split[2] : null, own: own.match(PLACE)?.[1] ?? own, when };
+  return { full, lead, core, subject: split ? split[1] : core, place: split ? split[2] : null, own: own.match(PLACE)?.[1] ?? own, whole: own, when };
 }

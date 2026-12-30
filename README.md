@@ -1,6 +1,6 @@
 # Stacks
 
-Say what you did ("went skydiving in Monterey", "just finished Project Hail Mary"), and see who else did exactly
+Stack what you did ("went skydiving in Monterey", "just finished Project Hail Mary"), and see who else did exactly
 that. Every experience has a page: how many people did it, which of them you follow or live near you, and what they
 thought. Pit your own experiences against each other and your picks work out a score for each of them.
 
@@ -61,16 +61,22 @@ in `lib/db.ts`.
 
 - **Auth & profiles**: Clerk sign-in/sign-up, first-login username picker (`app/welcome`), route protection
   via `proxy.ts` (Next 16's renamed middleware).
-- **Logging** (`/log`): type what you did in your own words. It becomes a sentence, "Sam went skydiving in
+- **What is stackable** (`lib/suggest/stackable.ts`): it has to pass three tests. It is finished, so you can say "I did
+  it". A stranger could say it too, because they did the same or were there as well. And you would have an opinion about
+  it. "Learning guitar" fails the first, "Dan's birthday" the second and "brushed my teeth" the third. Then the app says why
+  and offers the closest thing that passes: a guitar lesson, a birthday party. When it can't tell, it lets you through.
+- **Stacking** (`/log`): type what you did in your own words. It becomes a sentence, "Sam went skydiving in
   Monterey", with the date and place filled in when those are known. "Jumped out of a plane" and "went skydiving" end
   up on the same page. "Use my words" undoes a match. Then whether you liked it, plus optional words and photos.
 - **Working out what you did**, in this order:
-  1. What people logged before, about 110 common activities (`lib/suggest/activities.ts`), and the free catalogs
-     listed under "Where matches come from".
+  1. What people stacked before, the word bank, and the free catalogs listed under "Where matches come from". The word
+     bank is about 1,550 things people do, with some 4,400 ways to say them (`lib/suggest/bank`, one line each). All of them
+     pass the three tests, and matching them needs no AI.
   2. If that leaves doubt, a small AI model gets the words and the best matches (`lib/suggest/understand.ts`). It
      picks one of them, names something to look up (which only counts if the search finds it), names an activity in
-     plain words, or says it can't tell. It can't invent a catalog entry.
-  3. Otherwise your own words start a new page, and the next person who does the same joins it.
+     plain words, or says it can't tell. It can't invent a catalog entry. It also applies the three tests.
+  3. Otherwise your own words start a new page, and the next person who does the same joins it. Once the AI has said it
+     passes, it is suggested to everybody, so the bank grows by itself.
 - **Ranking**: nobody types a number. You say "liked it", "it was fine" or "didn't like it", then answer "which did
   you like more?" against things you felt the same about, whatever kind they are. Halving the list each time, 31
   rivals take 5 questions. The place in your ranking decides the score: 6.7 to 10 for things you liked, 3.4 to 6.6
@@ -81,15 +87,15 @@ in `lib/db.ts`.
   can narrow to a place. A game or concert night has its own, and concert nights also count towards their tour.
 - **Want to do** (a tab on every profile, `lib/wants.ts`): type a plan ("swim with manatees"), or tap the bookmark on a
   post or "Want to do" on a page. Plans are put in the past tense first (`lib/suggest/wish.ts`), so "build a treehouse"
-  leads to the page of those who built one. Pages show who wants to do it, lists show how many others do, and logging
+  leads to the page of those who built one. Pages show who wants to do it, lists show how many others do, and stacking
   something takes it off your list.
-- **Search** (`/search`): what people did, people, and anything new to log. Typos are fine.
+- **Search** (`/search`): what people did, people, and anything new to stack. Typos are fine.
 - **Near you**: only for people who picked a city in Settings, and only shows others who did. The city's centre is
   stored rounded to about 10 km, and "near" means within about 50 miles.
 - **Everything is public** to anyone signed in, whatever you type.
 - **Social**: follow/unfollow, likes and comments.
 - **Profiles** (`/u/[username]`): someone's ranking, best first, and their posts.
-- **Where matches come from** (`lib/suggest`): things you or anyone else logged before; every men's World Cup match since 1990
+- **Where matches come from** (`lib/suggest`): things you or anyone else stacked before; every men's World Cup match since 1990
   ([openfootball](https://github.com/openfootball/worldcup.json), public domain, stored in this repo); and these
   free services that need no key:
   - ESPN's schedules for single games: NBA, WNBA, NFL, MLB, NHL, college football and basketball, and soccer. This is

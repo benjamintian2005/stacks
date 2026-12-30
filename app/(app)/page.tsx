@@ -36,7 +36,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       <Link href="/log" className="flex min-h-18 items-center gap-3 border-b border-line px-4 py-3">
         <Avatar person={profile} />
         <span className="flex-1 text-xl text-mute">What did you do?</span>
-        <span className="btn btn-main min-h-11">Log it</span>
+        <span className="btn btn-main min-h-11">Stack it</span>
       </Link>
 
       {posts === null ? (
@@ -47,10 +47,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <div className="p-4">
           <p className="text-lg">
             {shown === 'following'
-              ? 'Nothing here yet. Log something, or follow people to see what they get up to.'
+              ? 'Nothing here yet. Stack something, or follow people to see what they get up to.'
               : shown === 'near'
-                ? `Nobody around ${profile.areaName} has logged anything yet.`
-                : 'Nobody has logged anything yet. Go first.'}
+                ? `Nobody around ${profile.areaName} has stacked anything yet.`
+                : 'Nobody has stacked anything yet. Go first.'}
           </p>
           <Link href="/search" className="btn btn-quiet mt-4">
             Find people

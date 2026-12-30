@@ -9,7 +9,7 @@ export default function NavBar({ username }: { username: string }) {
   const items = [
     { href: '/', label: 'Home', icon: Home, active: pathname === '/' },
     { href: '/search', label: 'Search', icon: Search, active: pathname === '/search' || pathname.startsWith('/thing') },
-    { href: '/log', label: 'Log', icon: Plus, active: pathname === '/log' || pathname.startsWith('/rank') },
+    { href: '/log', label: 'Stack', icon: Plus, active: pathname === '/log' || pathname.startsWith('/rank') },
     { href: `/u/${username}`, label: 'You', icon: User, active: pathname === `/u/${username}` || pathname === '/settings' },
   ];
 
@@ -29,7 +29,7 @@ export default function NavBar({ username }: { username: string }) {
                 active ? 'text-ink' : 'text-mute'
               }`}
             >
-              {label === 'Log' ? (
+              {label === 'Stack' ? (
                 <span className="flex h-6 w-10 items-center justify-center rounded-md bg-ink text-ground">
                   <Icon className="h-5 w-5" strokeWidth={3} aria-hidden />
                 </span>

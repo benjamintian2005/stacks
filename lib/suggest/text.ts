@@ -39,9 +39,18 @@ export function normalize(text: string): string {
     .trim();
 }
 
+/** The word bank is compared with everything anyone types, so its words are only worked out once. */
+const known = new Map<string, string[]>();
+const MOST_KNOWN = 20_000;
+
 export function words(text: string): string[] {
+  const before = known.get(text);
+  if (before) return before;
   const normalized = normalize(text);
-  return normalized ? normalized.split(' ') : [];
+  const result = normalized ? normalized.split(' ') : [];
+  if (known.size >= MOST_KNOWN) known.clear();
+  known.set(text, result);
+  return result;
 }
 
 export function expandPlace(text: string): string {

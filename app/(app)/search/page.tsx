@@ -46,7 +46,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                 <Link href={`/u/${person.username}`} className="flex min-h-12 min-w-0 flex-1 flex-col justify-center">
                   <span className="truncate font-extrabold">{person.displayName || person.username}</span>
                   <span className="truncate text-sm text-mute">
-                    @{person.username} · {person.logged} logged
+                    @{person.username} · {person.logged} stacked
                   </span>
                 </Link>
                 <FollowButton key={String(person.isFollowed)} targetUserId={person.id} initialIsFollowing={person.isFollowed} />

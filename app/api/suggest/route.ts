@@ -9,7 +9,7 @@ import { placeLabel } from '@/lib/suggest/text';
 import type { Suggestion } from '@/lib/suggest/types';
 import { isActivity } from '@/lib/suggest/verbs';
 import { searchWorldCup } from '@/lib/suggest/world-cup';
-import { averages, searchThings } from '@/lib/things';
+import { averages, isStackable, searchThings } from '@/lib/things';
 
 /** Instant suggestions from our own data. The browser asks Wikipedia and OpenStreetMap itself. */
 export async function GET(request: NextRequest): Promise<NextResponse<Suggestion[] | { error: string }>> {
@@ -31,10 +31,11 @@ export async function GET(request: NextRequest): Promise<NextResponse<Suggestion
     }),
     searchThings(query, 4),
   ]);
-  const counts = await averages(things.map(({ thing }) => thing.key));
+  const stackable = things.filter(({ thing }) => isStackable(thing));
+  const counts = await averages(stackable.map(({ thing }) => thing.key));
 
   // Whatever anybody did before is found again under the same identity, so that people meet there.
-  const others = things.map(({ thing, score }): Suggestion => {
+  const others = stackable.map(({ thing, score }): Suggestion => {
     const people = counts.get(thing.key)?.people ?? 0;
     return {
       key: thing.key,
@@ -46,7 +47,7 @@ export async function GET(request: NextRequest): Promise<NextResponse<Suggestion
       // A mountain is where it is; skydiving is wherever they went.
       location: isActivity(thing.key) ? place : (thing.location ?? undefined),
       source: 'others',
-      // Ahead of namesakes nobody here has logged, and of our own list.
+      // Ahead of namesakes nobody here has stacked, and of our own list.
       score: score + 0.07,
     };
   });

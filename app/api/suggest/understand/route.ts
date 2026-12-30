@@ -5,9 +5,11 @@ import { AI_MODELS, aiToken, askAi } from '@/lib/ai';
 import { getCurrentUserId } from '@/lib/auth';
 import { CATEGORIES } from '@/lib/categories';
 import { getDb } from '@/lib/db';
-import { MOST_CANDIDATES, toReading, toRequest, type Reading } from '@/lib/suggest/understand';
-import { isActivity } from '@/lib/suggest/verbs';
-import { searchThings } from '@/lib/things';
+import { activityCalled } from '@/lib/suggest/activities';
+import { MOST_CANDIDATES, type Reading } from '@/lib/suggest/reading';
+import { toReading, toRequest } from '@/lib/suggest/understand';
+import { isActivity, USUAL_VERB } from '@/lib/suggest/verbs';
+import { isStackable, searchThings } from '@/lib/things';
 
 const inputSchema = z.object({
   text: z.string().trim().min(3).max(120),
@@ -28,11 +30,11 @@ async function countUse(userId: string, day: string): Promise<number> {
 
 /** "manatee swimming" joins "swimming with manatees" if somebody did that before. */
 async function underItsUsualName(reading: Reading): Promise<Reading> {
-  if (reading.answer !== 'activity') return reading;
+  if (reading.answer !== 'activity' || activityCalled(reading.name)) return reading;
   const [match] = await searchThings(reading.name, 1);
-  if (!match || match.score < 0.9 || !isActivity(match.thing.key)) return reading;
+  if (!match || match.score < 0.9 || !isActivity(match.thing.key) || !isStackable(match.thing)) return reading;
   const { title, verb } = match.thing;
-  return { ...reading, name: title, verb: verb && verb !== 'logged' ? verb : reading.verb };
+  return { ...reading, name: title, verb: verb && verb !== USUAL_VERB ? verb : reading.verb };
 }
 
 /** What did they do? Null whenever the AI can't say, and the form carries on without it. */
@@ -53,7 +55,7 @@ export async function POST(request: NextRequest): Promise<NextResponse<Reading |
       if (!reading) throw new Error('The answer made no sense');
       return reading;
     },
-    ['understand-6', ...AI_MODELS, text.toLowerCase(), JSON.stringify(candidates)],
+    ['understand-8', ...AI_MODELS, text.toLowerCase(), JSON.stringify(candidates)],
     { revalidate: WEEK },
   );
   try {

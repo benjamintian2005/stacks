@@ -5,7 +5,8 @@ type Linkable = Pick<Suggestion, 'key' | 'title' | 'detail' | 'category'> & { da
 
 function describe(suggestion: Linkable): URLSearchParams {
   const query = new URLSearchParams({ title: suggestion.title, kind: suggestion.category, detail: suggestion.detail });
-  if (suggestion.verb) query.set('verb', suggestion.verb);
+  // An empty verb says something too: it is part of the title.
+  if (suggestion.verb != null) query.set('verb', suggestion.verb);
   if (suggestion.date) query.set('date', suggestion.date);
   if (suggestion.location) query.set('where', suggestion.location);
   return query;
@@ -42,7 +43,7 @@ export function suggestionFromParams(params: Params): Suggestion | null {
     key: read('key', 200) ?? null,
     title,
     detail: read('detail', 300) ?? '',
-    ...(read('verb', 40) && { verb: read('verb', 40) }),
+    ...(typeof params.verb === 'string' && { verb: params.verb.trim().slice(0, 40) }),
     category: kind,
     date: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : undefined,
     location: read('where', 200),

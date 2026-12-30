@@ -24,13 +24,18 @@ export type Thing = {
   location: string | null;
   imageUrl: string | null;
   about: string | null;
+  /** Only for things people do: the AI said it passes the tests in lib/suggest/stackable.ts. */
+  passed: boolean;
 };
+
+/** Suggested to others: it has a name of its own, is in the word bank, or the AI let it through. */
+export const isStackable = ({ key, passed }: Pick<Thing, 'key' | 'passed'>) => !isActivity(key) || passed || activityByKey(key) !== undefined;
 
 /** How many people did it, and their average score. Null when none of them ranked it. */
 export type Average = { people: number; score: number | null };
 
 const thingSelect = {
-  key: true, title: true, detail: true, verb: true, category: true, date: true, location: true, imageUrl: true, about: true,
+  key: true, title: true, detail: true, verb: true, category: true, date: true, location: true, imageUrl: true, about: true, passed: true,
 } satisfies Prisma.ThingSelect;
 
 /** "wikipedia:123" is an article, "wikipedia:123:2025-05-09" one night of the tour that article is about. */
@@ -81,8 +86,10 @@ export async function completeThing(key: string): Promise<void> {
  */
 export async function saveThing(thing: Omit<Thing, 'imageUrl' | 'about'>): Promise<string> {
   const { title, category, verb } = thing;
-  const data = isActivity(thing.key) ? { key: didKey(title), title, category, verb } : { ...thing, verb: null };
-  await getDb().thing.createMany({ data: [data], skipDuplicates: true });
+  const data = isActivity(thing.key) ? { key: didKey(title), title, category, verb, passed: thing.passed } : { ...thing, verb: null, passed: false };
+  const { count } = await getDb().thing.createMany({ data: [data], skipDuplicates: true });
+  // The first person may have added it while the AI was out of reach.
+  if (count === 0 && data.passed) await getDb().thing.updateMany({ where: { key: data.key, passed: false }, data: { passed: true } });
   after(() => completeThing(data.key));
   return data.key;
 }
@@ -114,6 +121,7 @@ export async function getThing(key: string, fromLink: Suggestion | null): Promis
     location: found.location ?? link?.location ?? null,
     imageUrl: found.imageUrl ?? null,
     about: found.about ?? null,
+    passed: false,
   };
 }
 

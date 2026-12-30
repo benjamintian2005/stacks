@@ -14,15 +14,24 @@ import { formatDay, today } from '@/lib/dates';
 import type { Reaction } from '@/lib/ranking';
 import { autocorrection } from '@/lib/suggest/rank';
 import { parseQuery } from '@/lib/suggest/query';
+import { WHY_NOT, type Reason } from '@/lib/suggest/stackable';
 import { guessCategory, normalize, placeLabel } from '@/lib/suggest/text';
 import type { Suggestion } from '@/lib/suggest/types';
-import { chooseVerb, inOwnWords, isActivity, nameOf, typedVerb, verbsFor } from '@/lib/suggest/verbs';
+import { chooseVerb, inOwnWords, isActivity, nameOf, typedVerb, USUAL_VERB, verbsFor } from '@/lib/suggest/verbs';
 import { parseWhen } from '@/lib/suggest/when';
 
 type PendingPhoto = { key: string; previewUrl: string; uploadedUrl?: string; error?: string };
 
 /** What the title settled on: a known thing, or the user's own words. */
-type Choice = { suggestion: Suggestion | null; title: string; corrected: boolean };
+type Choice = {
+  suggestion: Suggestion | null;
+  title: string;
+  corrected: boolean;
+  /** Their own words can't be stacked, so there is no going back to them. */
+  reason: Reason | null;
+  /** The AI said it can be stacked. */
+  passed: boolean;
+};
 
 async function uploadPhoto(file: File): Promise<string> {
   if (process.env.NEXT_PUBLIC_STACKS_LOCAL !== '1') {
@@ -38,7 +47,7 @@ async function uploadPhoto(file: File): Promise<string> {
 
 /** Things people do bring their own verb. For the rest it is the typed one, or else what others did, if it fits. */
 function verbOf(suggestion: Suggestion, typed: string | null): string {
-  if (isActivity(suggestion.key)) return suggestion.verb ?? typed ?? 'logged';
+  if (isActivity(suggestion.key)) return suggestion.verb ?? typed ?? USUAL_VERB;
   return chooseVerb(suggestion, chooseVerb(suggestion, typed) === typed ? typed : (suggestion.verb ?? null));
 }
 
@@ -53,7 +62,7 @@ export default function LogExperienceForm({
 }) {
   const listId = useId();
   const [text, setText] = useState(initial?.title ?? initialText);
-  const [choice, setChoice] = useState<Choice | null>(initial && { suggestion: initial, title: initial.title, corrected: false });
+  const [choice, setChoice] = useState<Choice | null>(initial && { suggestion: initial, title: initial.title, corrected: false, reason: null, passed: false });
   const [highlighted, setHighlighted] = useState(-1);
   /** The user moved on from the title, so a sure match may now be swapped in. */
   const [movedOn, setMovedOn] = useState(false);
@@ -68,12 +77,14 @@ export default function LogExperienceForm({
   const [photos, setPhotos] = useState<PendingPhoto[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  /** "Log it" was tapped while we were still working out what this is. */
+  /** "Stack it" was tapped while we were still working out what this is. */
   const [isQueued, setIsQueued] = useState(false);
+  /** They want their own words, but first we have to know whether those can be stacked. */
+  const [wantsOwn, setWantsOwn] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
-  const { suggestions, current, unsure, status, searchMap } = useSuggestions(text, areaName, { enabled: choice === null, withAi: true });
-  const best = current && !unsure ? autocorrection(suggestions) : null;
+  const { suggestions, mayCorrect, unsure, reason, passed, status, searchMap } = useSuggestions(text, areaName, { enabled: choice === null, withAi: true });
+  const best = mayCorrect ? autocorrection(suggestions) : null;
   /** Several games or concerts fit, and only the date or place tells them apart. */
   const nights = suggestions.filter((s) => s.date).length;
 
@@ -88,7 +99,7 @@ export default function LogExperienceForm({
   };
 
   const pick = (suggestion: Suggestion, corrected: boolean) => {
-    setChoice({ suggestion, title: suggestion.title, corrected });
+    setChoice({ suggestion, title: suggestion.title, corrected, reason, passed: suggestion.source === 'ai' });
     setCategory(suggestion.category);
     const query = parseQuery(text, today());
     setVerb(verbOf(suggestion, typedVerb(query)));
@@ -102,11 +113,14 @@ export default function LogExperienceForm({
 
   const keepOwnWords = () => {
     if (!text.trim()) return;
+    if (choice === null && status === 'waiting') return setWantsOwn(true);
+    setWantsOwn(false);
+    if (choice === null && reason) return;
     const own = inOwnWords(parseQuery(text, today()));
     // Also replaces whatever a match had filled in.
     setLocation(own.place ? placeLabel(own.place) : '');
     if (!dateIsMine) setExperiencedAt(dayMentioned());
-    setChoice({ suggestion: null, title: own.title, corrected: false });
+    setChoice({ suggestion: null, title: own.title, corrected: false, reason: null, passed });
     setVerb(own.verb);
     setCategory(guessCategory(text));
     setHighlighted(-1);
@@ -115,19 +129,28 @@ export default function LogExperienceForm({
   const editTitle = () => {
     setChoice(null);
     setMovedOn(false);
+    setWantsOwn(false);
   };
 
   // Autocorrect, like a phone keyboard: once you move on, a sure match replaces what you typed.
-  if (movedOn && choice === null && best && status === 'done') pick(best, true);
-  // "Log it" was tapped and there is no sure match: then it is what they typed.
-  else if (isQueued && choice === null && status !== 'waiting') keepOwnWords();
+  if (movedOn && !wantsOwn && choice === null && best && status === 'done') pick(best, true);
+  // "Stack it" was tapped and there is no sure match: then it is what they typed, if that can be stacked.
+  else if ((isQueued || wantsOwn) && choice === null && status !== 'waiting') {
+    if (reason && isQueued) {
+      setIsQueued(false);
+      setFormError(WHY_NOT[reason]);
+    }
+    keepOwnWords();
+  }
 
   const onTitleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (suggestions.length === 0) return;
       e.preventDefault();
       const step = e.key === 'ArrowDown' ? 1 : -1;
-      setHighlighted((i) => (i + step + suggestions.length + 1) % (suggestions.length + 1));
+      // One more for keeping their own words, when that is possible.
+      const options = suggestions.length + (reason ? 0 : 1);
+      setHighlighted((i) => (i === -1 && step === -1 ? options - 1 : (i + step + options) % options));
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (highlighted >= 0 && highlighted < suggestions.length) pick(suggestions[highlighted], false);
@@ -183,6 +206,7 @@ export default function LogExperienceForm({
           detail: known.source === 'yours' || known.source === 'others' ? '' : known.detail.slice(0, 300),
           date: known.date ?? null,
         },
+        passed: choice.passed,
         reaction,
         description,
         location,
@@ -229,9 +253,13 @@ export default function LogExperienceForm({
           {choice.corrected && (
             <p role="status" className="mt-1 text-sm text-mute">
               You typed “{text.trim()}”.{' '}
-              <button type="button" onClick={keepOwnWords} className="min-h-11 font-bold text-ink underline underline-offset-2">
-                Use my words
-              </button>
+              {choice.reason ? (
+                'Only the people who were there could say that, so this is the version anyone could do.'
+              ) : (
+                <button type="button" onClick={keepOwnWords} className="min-h-11 font-bold text-ink underline underline-offset-2">
+                  Use my words
+                </button>
+              )}
             </p>
           )}
         </div>
@@ -256,12 +284,18 @@ export default function LogExperienceForm({
               setText(e.target.value);
               setHighlighted(-1);
               setMovedOn(false);
+              setWantsOwn(false);
+              setFormError(null);
             }}
             onKeyDown={onTitleKeyDown}
             placeholder="Went skydiving in Monterey"
             className="field min-h-14 text-lg font-semibold"
           />
 
+          <p role="status" className="font-semibold">
+            {reason && <span className="mt-3 block">{WHY_NOT[reason]}</span>}
+            {reason && suggestions.length > 0 && <span className="mt-1 block">Did you do one of these?</span>}
+          </p>
           <ul id={listId} role="listbox" aria-label="Did you mean" className="mt-1">
             {suggestions.map((s, i) => (
               <li
@@ -275,7 +309,7 @@ export default function LogExperienceForm({
                 <SuggestionText suggestion={s} />
               </li>
             ))}
-            {suggestions.length > 0 && (
+            {suggestions.length > 0 && !reason && (
               <li
                 id={`${listId}-${suggestions.length}`}
                 role="option"
@@ -290,13 +324,14 @@ export default function LogExperienceForm({
             )}
           </ul>
           <p role="status" className="mt-1 min-h-6 text-sm text-mute">
-            {status === 'waiting' && (suggestions.length === 0 || movedOn) && 'Working out what that is…'}
-            {status === 'done' && unsure && nights === 0 && suggestions.length > 0 && 'Which one was it?'}
-            {status === 'done' && !best && nights > 1 && 'Not there? Add the date, like “May 12”, or the place.'}
-            {status === 'done' && suggestions.length === 0 && 'Nobody has logged that yet. You can be the first.'}
-            {status === 'failed' && suggestions.length === 0 && "Couldn't look that up right now. Your own words work fine."}
+            {!text.trim() && 'Anything you finished that other people could do too.'}
+            {status === 'waiting' && (suggestions.length === 0 || movedOn || wantsOwn) && reason !== 'everyday' && 'Working out what that is…'}
+            {status === 'done' && unsure && !reason && nights === 0 && suggestions.length > 0 && 'Which one was it?'}
+            {status === 'done' && !best && !reason && nights > 1 && 'Not there? Add the date, like “May 12”, or the place.'}
+            {status === 'done' && !reason && suggestions.length === 0 && 'Nobody has stacked that yet. You can be the first.'}
+            {status === 'failed' && !reason && suggestions.length === 0 && "Couldn't look that up right now. Your own words work fine."}
           </p>
-          {(status === 'done' || status === 'failed') && !best && nights === 0 && <SearchMapButton key={text} onSearch={searchMap} />}
+          {(status === 'done' || status === 'failed') && !best && !reason && nights === 0 && <SearchMapButton key={text} onSearch={searchMap} />}
         </div>
       )}
 
@@ -449,7 +484,7 @@ export default function LogExperienceForm({
       )}
 
       <button type="submit" disabled={busy || uploading} className="btn btn-main w-full text-lg">
-        {busy ? 'Saving…' : uploading ? 'Uploading photos…' : 'Log it'}
+        {busy ? 'Saving…' : uploading ? 'Uploading photos…' : 'Stack it'}
       </button>
     </form>
   );

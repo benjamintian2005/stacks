@@ -9,7 +9,7 @@ import { answerPlacement, opponentIndex, startPlacement } from '@/lib/ranking';
 
 type Outcome = { score: number; place: number; total: number };
 
-/** A few quick matchups that find the exact spot, and with it the score, of something just logged. */
+/** A few quick matchups that find the exact spot, and with it the score, of something just stacked. */
 export default function PlacementFlow({
   item,
   rivals,
@@ -102,7 +102,7 @@ export default function PlacementFlow({
             See the post
           </Link>
           <Link href="/log" className="btn btn-quiet flex-1">
-            Log another
+            Stack another
           </Link>
         </div>
       </div>

@@ -39,7 +39,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
     ? null
     : await getDb().follow.findUnique({ where: { followerId_followingId: { followerId: userId, followingId: profile.id } } });
   const counts = [
-    [profile._count.experiences, 'logged'],
+    [profile._count.experiences, 'stacked'],
     [profile._count.following, 'following'],
     [profile._count.followers, profile._count.followers === 1 ? 'follower' : 'followers'],
   ] as const;
@@ -93,10 +93,10 @@ export default async function ProfilePage({ params, searchParams }: Props) {
 
 const Empty = ({ isMe = false }: { isMe?: boolean }) => (
   <div className="p-4">
-    <p className="text-lg">{isMe ? "What's the best thing you've ever done? Log a few and find out." : 'Nothing logged yet.'}</p>
+    <p className="text-lg">{isMe ? "What's the best thing you've ever done? Stack a few and find out." : 'Nothing stacked yet.'}</p>
     {isMe && (
       <Link href="/log" className="btn btn-main mt-4">
-        Log the first one
+        Stack the first one
       </Link>
     )}
   </div>
