@@ -33,18 +33,23 @@ enum Reaction {
 
 /// Keyed by Clerk user id — no separate "account" model needed.
 model Profile {
-  id          String   @id
-  username    String   @unique
-  displayName String?
-  bio         String?
-  avatarUrl   String?
-  bannerUrl   String?
+  id             String   @id
+  /// Also unique without looking at capitals, see the "social" migration.
+  username       String   @unique
+  displayName    String?
+  bio            String?
+  /// Always a full http(s) address.
+  website        String?
+  avatarUrl      String?
+  bannerUrl      String?
+  /// Notifications newer than this are new.
+  activitySeenAt DateTime @default(now())
   /// A city the user picked, to find people nearby. Its centre, rounded to about 10 km, never a street address.
-  areaName    String?
-  areaLat     Float?
-  areaLng     Float?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  areaName       String?
+  areaLat        Float?
+  areaLng        Float?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
   experiences    Experience[]
   matchups       Matchup[]
@@ -52,6 +57,8 @@ model Profile {
   likes          Like[]
   comments       Comment[]
   wants          Want[]
+  notifications  Notification[]  @relation("Recipient")
+  caused         Notification[]  @relation("Actor")
   following      Follow[]        @relation("Follower")
   followers      Follow[]        @relation("Following")
 
@@ -84,11 +91,12 @@ model Experience {
   /// The 1-10 rating people typed before December 30, 2026. No longer read or written.
   rating     Int?
 
-  photos   ExperiencePhoto[]
-  likes    Like[]
-  comments Comment[]
-  wins     Matchup[]         @relation("Winner")
-  losses   Matchup[]         @relation("Loser")
+  photos        ExperiencePhoto[]
+  likes         Like[]
+  comments      Comment[]
+  notifications Notification[]
+  wins          Matchup[]         @relation("Winner")
+  losses        Matchup[]         @relation("Loser")
 
   @@index([userId, experiencedAt])
   @@index([userId, rankOrder])
@@ -197,6 +205,7 @@ model Like {
   createdAt    DateTime   @default(now())
 
   @@id([userId, experienceId])
+  @@index([experienceId])
 }
 
 model Comment {
@@ -208,5 +217,35 @@ model Comment {
   text         String
   createdAt    DateTime   @default(now())
 
+  notifications Notification[]
+
   @@index([experienceId])
+}
+
+enum NotificationType {
+  LIKED
+  COMMENTED
+  MENTIONED
+  FOLLOWED
+  /// Somebody else did something you did.
+  DID_TOO
+}
+
+/// Something `actor` did that `user` wants to know about. Goes away with the post, comment or person it is about.
+model Notification {
+  id           String           @id @default(cuid())
+  userId       String
+  user         Profile          @relation("Recipient", fields: [userId], references: [id], onDelete: Cascade)
+  actorId      String
+  actor        Profile          @relation("Actor", fields: [actorId], references: [id], onDelete: Cascade)
+  type         NotificationType
+  experienceId String?
+  experience   Experience?      @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+  commentId    String?
+  comment      Comment?         @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  createdAt    DateTime         @default(now())
+
+  @@index([userId, createdAt])
+  @@index([experienceId])
+  @@index([commentId])
 }

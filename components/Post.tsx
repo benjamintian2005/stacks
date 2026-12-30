@@ -5,6 +5,7 @@ import Avatar from '@/components/Avatar';
 import FollowButton from '@/components/FollowButton';
 import LikeButton from '@/components/LikeButton';
 import Picture from '@/components/Picture';
+import RichText from '@/components/RichText';
 import Score from '@/components/Score';
 import WantButton from '@/components/WantButton';
 import { formatDay, timeAgo } from '@/lib/dates';
@@ -86,7 +87,9 @@ export default function Post({
         </div>
 
         {post.description && (
-          <p className={`mt-2 whitespace-pre-wrap text-[1.0625rem] leading-snug [overflow-wrap:anywhere] ${open ? '' : 'line-clamp-6'}`}>{post.description}</p>
+          <p className={`mt-2 whitespace-pre-wrap text-[1.0625rem] leading-snug [overflow-wrap:anywhere] ${open ? '' : 'line-clamp-6'}`}>
+            <RichText text={post.description} mentions={post.mentions} />
+          </p>
         )}
 
         {shown.length > 0 && (
@@ -101,7 +104,7 @@ export default function Post({
 
         <div className="-mb-2 -ml-2.5 mt-1 flex items-center gap-3 text-mute">
           <span className="relative z-10">
-            <LikeButton experienceId={post.id} initialCount={counts.likes} initialLiked={post.likes.length > 0} />
+            <LikeButton experienceId={post.id} count={counts.likes} liked={post.likes.length > 0} />
           </span>
           <Link href={`${postHref}#comments`} aria-label={`Comments, ${counts.comments} so far`} className="relative z-10 flex min-h-11 min-w-11 items-center gap-1.5 px-2.5 font-semibold">
             <MessageCircle className="h-5 w-5" aria-hidden />
@@ -119,7 +122,7 @@ export default function Post({
           )}
           {canFollow ? (
             <span className="relative z-10 ml-auto">
-              <FollowButton targetUserId={user.id} initialIsFollowing={user.followers.length > 0} small />
+              <FollowButton targetUserId={user.id} isFollowing={user.followers.length > 0} small />
             </span>
           ) : (
             followFor === undefined &&

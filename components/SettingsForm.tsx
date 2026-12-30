@@ -1,72 +1,72 @@
 'use client';
 
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
+import MentionField from '@/components/MentionField';
 import { updateProfile } from '@/lib/actions/profile';
 
-const schema = z.object({
-  displayName: z.string().max(50).optional(),
-  bio: z.string().max(300).optional(),
-});
+const LONGEST_BIO = 300;
 
-type FormValues = z.infer<typeof schema>;
+export default function SettingsForm({ initial }: { initial: { displayName: string; bio: string; website: string } }) {
+  const [values, setValues] = useState(initial);
+  const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const set = (change: Partial<typeof initial>) => {
+    setValues((before) => ({ ...before, ...change }));
+    setMessage(null);
+  };
 
-export default function SettingsForm({ initialDisplayName, initialBio }: { initialDisplayName: string; initialBio: string }) {
-  const [saved, setSaved] = useState(false);
-  const {
-    register,
-    handleSubmit,
-    setError,
-    formState: { errors, isSubmitting },
-  } = useForm<FormValues>({
-    resolver: zodResolver(schema),
-    defaultValues: { displayName: initialDisplayName, bio: initialBio },
-  });
-
-  const onSubmit = async (values: FormValues) => {
-    setSaved(false);
-    const result = await updateProfile(values);
-    if (result?.error) {
-      setError('root', { message: result.error });
-      return;
-    }
-    setSaved(true);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSaving(true);
+    const result = await updateProfile(values).catch(() => ({ error: "That didn't save. Check your connection and try again." }));
+    setMessage(result.error ? { error: true, text: result.error } : { error: false, text: 'Saved.' });
+    setIsSaving(false);
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+    <form onSubmit={save} className="space-y-4">
       <div>
         <label htmlFor="displayName" className="mb-1 block font-bold">
-          Display name
+          Name
         </label>
-        <input
-          id="displayName"
-          className="field"
-          {...register('displayName')}
-        />
+        <input id="displayName" maxLength={50} autoComplete="name" value={values.displayName} onChange={(e) => set({ displayName: e.target.value })} className="field" />
       </div>
       <div>
-        <label htmlFor="bio" className="mb-1 block font-bold">
-          Bio
-        </label>
-        <textarea
-          id="bio"
-          rows={4}
-          className="field"
-          {...register('bio')}
-        />
-        {errors.bio && <p className="mt-1 font-semibold text-red-700 dark:text-red-400">{errors.bio.message}</p>}
+        <div className="mb-1 flex items-baseline justify-between gap-3">
+          <label htmlFor="bio" className="font-bold">
+            Bio
+          </label>
+          <span className="text-sm tabular-nums text-mute">
+            {values.bio.length}/{LONGEST_BIO}
+          </span>
+        </div>
+        <MentionField id="bio" rows={4} maxLength={LONGEST_BIO} value={values.bio} onChange={(bio) => set({ bio })} />
       </div>
-      {errors.root && <p className="font-semibold text-red-700 dark:text-red-400">{errors.root.message}</p>}
-      {saved && <p role="status" className="font-semibold">Saved.</p>}
-      <button
-        type="submit"
-        disabled={isSubmitting}
-        className="btn btn-main"
-      >
-        {isSubmitting ? 'Saving…' : 'Save changes'}
+      <div>
+        <label htmlFor="website" className="mb-1 block font-bold">
+          Link <span className="font-normal text-mute">(optional)</span>
+        </label>
+        <input
+          id="website"
+          inputMode="url"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          autoComplete="url"
+          maxLength={200}
+          placeholder="yoursite.com"
+          value={values.website}
+          onChange={(e) => set({ website: e.target.value })}
+          className="field"
+        />
+      </div>
+      {message && (
+        <p role={message.error ? 'alert' : 'status'} className={`font-semibold ${message.error ? 'text-red-700 dark:text-red-400' : ''}`}>
+          {message.text}
+        </p>
+      )}
+      <button type="submit" disabled={isSaving} className="btn btn-main w-full">
+        {isSaving ? 'Saving…' : 'Save'}
       </button>
     </form>
   );

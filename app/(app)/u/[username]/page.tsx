@@ -1,20 +1,26 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { CalendarDays, Link2, MapPin } from 'lucide-react';
 import AddWant from '@/components/AddWant';
-import Avatar from '@/components/Avatar';
+import Avatar, { personColor } from '@/components/Avatar';
 import EntryList from '@/components/EntryList';
 import FollowButton from '@/components/FollowButton';
 import Post from '@/components/Post';
+import RichText from '@/components/RichText';
+import ShareButton from '@/components/ShareButton';
 import Tabs from '@/components/Tabs';
 import WantRow from '@/components/WantRow';
 import { requireUserId } from '@/lib/auth';
 import { CATEGORIES, CATEGORY_LABEL, isCategory } from '@/lib/categories';
 import { getDb } from '@/lib/db';
+import { findProfile, realMentions } from '@/lib/people';
 import { findPosts } from '@/lib/posts';
 import { bestFirst, entrySelect } from '@/lib/stack';
 import { picturesFor } from '@/lib/things';
 import { wantsOf } from '@/lib/wants';
+import { websiteLabel } from '@/lib/website';
 
 type Props = { params: Promise<{ username: string }>; searchParams: Promise<{ tab?: string; kind?: string }> };
 
@@ -27,45 +33,87 @@ export default async function ProfilePage({ params, searchParams }: Props) {
   const { username } = await params;
   const { tab, kind } = await searchParams;
   const userId = await requireUserId();
-  const profile = await getDb().profile.findUnique({
-    where: { username },
-    include: { _count: { select: { experiences: true, followers: true, following: true } } },
-  });
+  const profile = await findProfile(username);
   if (!profile) notFound();
 
   const isMe = profile.id === userId;
   const base = `/u/${profile.username}`;
-  const followed = isMe
-    ? null
-    : await getDb().follow.findUnique({ where: { followerId_followingId: { followerId: userId, followingId: profile.id } } });
-  const counts = [
-    [profile._count.experiences, 'stacked'],
-    [profile._count.following, 'following'],
-    [profile._count.followers, profile._count.followers === 1 ? 'follower' : 'followers'],
-  ] as const;
+  const name = profile.displayName || profile.username;
+  const between = (followerId: string, followingId: string) => (isMe ? null : getDb().follow.findUnique({ where: { followerId_followingId: { followerId, followingId } } }));
+  const [stacked, following, followers, isFollowed, followsYou, mentions] = await Promise.all([
+    getDb().experience.count({ where: { userId: profile.id } }),
+    getDb().follow.count({ where: { followerId: profile.id } }),
+    getDb().follow.count({ where: { followingId: profile.id } }),
+    between(userId, profile.id),
+    between(profile.id, userId),
+    realMentions([profile.bio]),
+  ]);
+  const joined = profile.createdAt.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const fact = 'flex min-w-0 items-center gap-1.5';
 
   return (
     <div className="mx-auto max-w-[40rem] sm:border-x sm:border-line">
-      <div className="p-4">
+      <div className={`relative aspect-[3/1] ${personColor(profile.username, 3)}`}>
+        {profile.bannerUrl && <Image src={profile.bannerUrl} alt="" fill priority sizes="(min-width: 640px) 640px, 100vw" className="object-cover" />}
+      </div>
+      <div className="px-4 pb-4">
         <div className="flex items-start justify-between gap-3">
-          <Avatar person={profile} size="h-20 w-20 text-4xl" />
-          {isMe ? (
-            <Link href="/settings" className="btn btn-quiet shrink-0">
-              Settings
-            </Link>
-          ) : (
-            <FollowButton targetUserId={profile.id} initialIsFollowing={!!followed} />
-          )}
+          <span className="relative -mt-12 shrink-0 rounded-full border-4 border-ground">
+            <Avatar person={profile} size="h-24 w-24 text-5xl" />
+          </span>
+          <div className="flex flex-wrap justify-end gap-2 pt-3">
+            {isMe ? (
+              <Link href="/settings" className="btn btn-quiet min-h-11 px-4">
+                Edit profile
+              </Link>
+            ) : (
+              <FollowButton targetUserId={profile.id} isFollowing={isFollowed !== null} followsYou={followsYou !== null} />
+            )}
+            <ShareButton path={base} title={`${name} on Stacks`} className="btn btn-quiet min-h-11 px-3">
+              <span className="sr-only">Share this profile</span>
+            </ShareButton>
+          </div>
         </div>
-        <h1 className="title mt-3 text-3xl">{profile.displayName || profile.username}</h1>
-        <p className="text-mute">{[`@${profile.username}`, profile.areaName].filter(Boolean).join(' · ')}</p>
-        {profile.bio && <p className="mt-2 whitespace-pre-wrap text-[1.0625rem] leading-snug">{profile.bio}</p>}
-        <p className="mt-2 flex flex-wrap gap-x-4 text-mute">
-          {counts.map(([count, label]) => (
-            <span key={label}>
-              <b className="tabular-nums text-ink">{count}</b> {label}
+        <h1 className="title mt-2 text-3xl">{name}</h1>
+        <p className="text-mute">
+          @{profile.username}{' '}
+          {followsYou && <span className="ml-1 rounded bg-line px-1.5 py-0.5 text-xs font-bold text-ink">Follows you</span>}
+        </p>
+        {profile.bio && (
+          <p className="mt-3 whitespace-pre-wrap text-[1.0625rem] leading-snug [overflow-wrap:anywhere]">
+            <RichText text={profile.bio} mentions={mentions} />
+          </p>
+        )}
+        {isMe && !profile.bio && (
+          <Link href="/settings" className="mt-1 inline-flex min-h-11 items-center font-bold underline underline-offset-4">
+            Say something about yourself
+          </Link>
+        )}
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-mute">
+          {profile.areaName && (
+            <span className={fact}>
+              <MapPin className="h-4 w-4 shrink-0" aria-hidden /> {profile.areaName}
             </span>
-          ))}
+          )}
+          {profile.website && (
+            <a href={profile.website} target="_blank" rel="noopener noreferrer nofollow ugc" className={`${fact} min-h-11 font-bold text-ink underline underline-offset-4`}>
+              <Link2 className="h-4 w-4 shrink-0" aria-hidden /> <span className="truncate">{websiteLabel(profile.website)}</span>
+            </a>
+          )}
+          <span className={fact}>
+            <CalendarDays className="h-4 w-4 shrink-0" aria-hidden /> Joined {joined}
+          </span>
+        </div>
+        <p className="mt-1 flex flex-wrap items-center gap-x-4 text-mute">
+          <span>
+            <b className="tabular-nums text-ink">{stacked}</b> stacked
+          </span>
+          <Link href={`${base}/following`} className="flex min-h-11 items-center gap-1 hover:underline">
+            <b className="tabular-nums text-ink">{following}</b> following
+          </Link>
+          <Link href={`${base}/followers`} className="flex min-h-11 items-center gap-1 hover:underline">
+            <b className="tabular-nums text-ink">{followers}</b> {followers === 1 ? 'follower' : 'followers'}
+          </Link>
         </p>
       </div>
 

@@ -1,9 +1,10 @@
 import { redirect } from 'next/navigation';
-import { requireUserId, getCurrentProfile } from '@/lib/auth';
+import { accountPicture, getCurrentProfile, requireUserId } from '@/lib/auth';
+import { ownFolder } from '@/lib/uploads';
 import WelcomeForm from '@/components/WelcomeForm';
 
 export default async function WelcomePage() {
-  await requireUserId();
+  const userId = await requireUserId();
   const profile = await getCurrentProfile();
   if (profile) {
     redirect('/');
@@ -12,11 +13,9 @@ export default async function WelcomePage() {
   return (
     <div className="flex min-h-dvh items-center justify-center px-4">
       <div className="w-full max-w-md">
-        <h1 className="title mb-2 text-4xl">Choose a username</h1>
-        <p className="mb-6 text-mute">
-          This is how other people on Stacks will find and mention you.
-        </p>
-        <WelcomeForm />
+        <h1 className="title mb-2 text-4xl">Who are you?</h1>
+        <p className="mb-6 text-mute">This is how other people on Stacks will find and mention you.</p>
+        <WelcomeForm accountPicture={await accountPicture()} folder={ownFolder(userId)} />
       </div>
     </div>
   );

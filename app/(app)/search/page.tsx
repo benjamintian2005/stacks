@@ -1,8 +1,6 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import Avatar from '@/components/Avatar';
-import FollowButton from '@/components/FollowButton';
 import LogSuggestions from '@/components/LogSuggestions';
+import PersonRow from '@/components/PersonRow';
 import SearchBox from '@/components/SearchBox';
 import ThingRow from '@/components/ThingRow';
 import { requireProfile } from '@/lib/auth';
@@ -41,16 +39,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           <h2 className="title mb-1 text-2xl">{query ? 'People' : 'New on Stacks'}</h2>
           <ul>
             {people.map((person) => (
-              <li key={person.id} className="flex items-center gap-3 border-b border-line py-2">
-                <Avatar person={person} />
-                <Link href={`/u/${person.username}`} className="flex min-h-12 min-w-0 flex-1 flex-col justify-center">
-                  <span className="truncate font-extrabold">{person.displayName || person.username}</span>
-                  <span className="truncate text-sm text-mute">
-                    @{person.username} · {person.logged} stacked
-                  </span>
-                </Link>
-                <FollowButton key={String(person.isFollowed)} targetUserId={person.id} initialIsFollowing={person.isFollowed} />
-              </li>
+              <PersonRow key={person.id} person={person} me={userId} />
             ))}
           </ul>
         </section>

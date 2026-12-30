@@ -3,26 +3,24 @@
 import { revalidatePath } from 'next/cache';
 import { requireUserId } from '@/lib/auth';
 import { getDb } from '@/lib/db';
+import { notify } from '@/lib/notifications';
 
-export async function followUser(targetUserId: string) {
+export async function followUser(targetUserId: string): Promise<void> {
   const userId = await requireUserId();
   if (userId === targetUserId) return;
 
-  await getDb().follow.upsert({
-    where: { followerId_followingId: { followerId: userId, followingId: targetUserId } },
-    update: {},
-    create: { followerId: userId, followingId: targetUserId },
+  await getDb().$transaction(async (tx) => {
+    const { count } = await tx.follow.createMany({ data: [{ followerId: userId, followingId: targetUserId }], skipDuplicates: true });
+    if (count > 0) await notify(tx, { type: 'FOLLOWED', actorId: userId }, [targetUserId]);
   });
-
-  await getDb().activityEvent.create({
-    data: { actorId: userId, eventType: 'FOLLOWED_USER', targetUserId },
-  });
-
-  revalidatePath('/feed');
+  revalidatePath('/', 'layout');
 }
 
-export async function unfollowUser(targetUserId: string) {
+export async function unfollowUser(targetUserId: string): Promise<void> {
   const userId = await requireUserId();
-  await getDb().follow.deleteMany({ where: { followerId: userId, followingId: targetUserId } });
-  revalidatePath('/feed');
+  await getDb().$transaction([
+    getDb().follow.deleteMany({ where: { followerId: userId, followingId: targetUserId } }),
+    getDb().notification.deleteMany({ where: { type: 'FOLLOWED', actorId: userId, userId: targetUserId } }),
+  ]);
+  revalidatePath('/', 'layout');
 }

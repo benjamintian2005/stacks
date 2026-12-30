@@ -1,12 +1,11 @@
 import { getDb } from './db';
+import { findPeople, type Person } from './people';
 import type { Thing } from './things';
 
-export type Person = { id: string; username: string; displayName: string | null; avatarUrl: string | null; logged: number; isFollowed: boolean };
-
-/** People by username or name. Without a query, the newest ones. */
-export async function searchPeople(userId: string, query: string): Promise<Person[]> {
+/** People by username or name, the ones you follow first. Without a query, the newest ones. */
+export async function searchPeople(userId: string, query: string, take = 10): Promise<Person[]> {
   const text = query.replace(/^@/, '').trim();
-  const people = await getDb().profile.findMany({
+  const people = await findPeople(userId, {
     where: {
       id: { not: userId },
       ...(text && {
@@ -16,18 +15,10 @@ export async function searchPeople(userId: string, query: string): Promise<Perso
         ],
       }),
     },
-    select: {
-      id: true,
-      username: true,
-      displayName: true,
-      avatarUrl: true,
-      _count: { select: { experiences: true } },
-      followers: { where: { followerId: userId }, select: { followerId: true } },
-    },
     orderBy: { createdAt: 'desc' },
-    take: 10,
+    take: 50,
   });
-  return people.map(({ _count, followers, ...person }) => ({ ...person, logged: _count.experiences, isFollowed: followers.length > 0 }));
+  return (text ? people.sort((a, b) => Number(b.isFollowed) - Number(a.isFollowed)) : people).slice(0, take);
 }
 
 /** What most people logged, for the search page before anything is typed. */

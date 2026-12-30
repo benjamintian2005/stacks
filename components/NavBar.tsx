@@ -1,16 +1,43 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, Plus, Search, User } from 'lucide-react';
+import { Bell, Home, Plus, Search, User } from 'lucide-react';
 
-export default function NavBar({ username }: { username: string }) {
+export default function NavBar({ username, news }: { username: string; /** How many notifications are new. */ news: number }) {
   const pathname = usePathname();
+  const [count, setCount] = useState(news);
+
+  // This menu stays while pages change, so it has to ask. Also when you come back to the app.
+  useEffect(() => {
+    const controller = new AbortController();
+    const ask = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const response = await fetch('/api/activity', { signal: controller.signal });
+        const { count } = response.ok ? ((await response.json()) as { count: number }) : { count: 0 };
+        setCount(pathname === '/activity' ? 0 : count);
+      } catch {
+        // Next time, then.
+      }
+    };
+    void ask();
+    document.addEventListener('visibilitychange', ask);
+    return () => {
+      controller.abort();
+      document.removeEventListener('visibilitychange', ask);
+    };
+  }, [pathname]);
+
+  const unseen = pathname === '/activity' ? 0 : count;
+  const mine = `/u/${username}`;
   const items = [
     { href: '/', label: 'Home', icon: Home, active: pathname === '/' },
     { href: '/search', label: 'Search', icon: Search, active: pathname === '/search' || pathname.startsWith('/thing') },
     { href: '/log', label: 'Stack', icon: Plus, active: pathname === '/log' || pathname.startsWith('/rank') },
-    { href: `/u/${username}`, label: 'You', icon: User, active: pathname === `/u/${username}` || pathname === '/settings' },
+    { href: '/activity', label: 'Activity', icon: Bell, active: pathname === '/activity' },
+    { href: mine, label: 'You', icon: User, active: pathname === mine || pathname.startsWith(`${mine}/`) || pathname === '/settings' },
   ];
 
   // Within thumb reach on a phone, along the top on anything wider.
@@ -34,7 +61,15 @@ export default function NavBar({ username }: { username: string }) {
                   <Icon className="h-5 w-5" strokeWidth={3} aria-hidden />
                 </span>
               ) : (
-                <Icon className="h-6 w-6" strokeWidth={active ? 2.75 : 2} aria-hidden />
+                <span className="relative">
+                  <Icon className="h-6 w-6" strokeWidth={active ? 2.75 : 2} aria-hidden />
+                  {label === 'Activity' && unseen > 0 && (
+                    <span className="absolute -right-2.5 -top-1.5 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-liked px-1 text-[0.6875rem] font-extrabold leading-none text-slab ring-2 ring-ground">
+                      <span aria-hidden>{unseen > 99 ? '99+' : unseen}</span>
+                      <span className="sr-only">{unseen} new</span>
+                    </span>
+                  )}
+                </span>
               )}
               {label}
             </Link>

@@ -16,7 +16,8 @@ Live at **https://stacks-mu-seven.vercel.app**.
 
 Mutations go through Server Actions (`lib/actions/*.ts`); data reads happen directly in Server Components.
 There's no separate REST/GraphQL API layer, except `app/api/upload/route.ts`, which issues short-lived
-client-upload tokens for Vercel Blob, and `app/api/suggest`, which answers as you type.
+client-upload tokens for Vercel Blob, `app/api/suggest` and `app/api/people`, which answer as you type, and
+`app/api/activity`, which counts what is new.
 
 ## Try it on your own computer
 
@@ -59,7 +60,7 @@ in `lib/db.ts`.
 
 ## Scope
 
-- **Auth & profiles**: Clerk sign-in/sign-up, first-login username picker (`app/welcome`), route protection
+- **Auth**: Clerk sign-in/sign-up, a first step to choose a username and picture (`app/welcome`), route protection
   via `proxy.ts` (Next 16's renamed middleware).
 - **What is stackable** (`lib/suggest/stackable.ts`): it has to pass three tests. It is finished, so you can say "I did
   it". A stranger could say it too, because they did the same or were there as well. And you would have an opinion about
@@ -93,8 +94,14 @@ in `lib/db.ts`.
 - **Near you**: only for people who picked a city in Settings, and only shows others who did. The city's centre is
   stored rounded to about 10 km, and "near" means within about 50 miles.
 - **Everything is public** to anyone signed in, whatever you type.
-- **Social**: follow/unfollow, likes and comments.
-- **Profiles** (`/u/[username]`): someone's ranking, best first, and their posts.
+- **Profiles** (`/u/[username]`): a picture and cover you can move and zoom before saving, a bio, a link, a city,
+  followers and following, then the ranking (best first), posts and want to do list. Capitals in a username don't matter,
+  in links or when somebody picks one.
+- **Social**: follow, like, comment, reply, share. "@sam" in a post, comment or bio links to Sam, and Sam hears about it.
+  You can edit the words, place and date of your posts, and delete your own comments and any comment on your posts.
+- **Activity** (`/activity`, `lib/notifications.ts`): who liked, commented, mentioned you, followed you, or did something
+  you did. That last one goes to everybody who did it while they are 20 or fewer, and after that only to those who follow
+  the person. Taking back a like or a follow takes back its line too.
 - **Where matches come from** (`lib/suggest`): things you or anyone else stacked before; every men's World Cup match since 1990
   ([openfootball](https://github.com/openfootball/worldcup.json), public domain, stored in this repo); and these
   free services that need no key:

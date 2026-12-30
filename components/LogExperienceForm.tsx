@@ -2,8 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import Image from 'next/image';
-import { upload } from '@vercel/blob/client';
 import { Loader2, X } from 'lucide-react';
+import MentionField from '@/components/MentionField';
 import ReactionPicker from '@/components/ReactionPicker';
 import SearchMapButton from '@/components/SearchMapButton';
 import { suggestionClass, suggestionId, SuggestionText } from '@/components/SuggestionList';
@@ -11,6 +11,7 @@ import { useSuggestions } from '@/components/useSuggestions';
 import { logExperience } from '@/lib/actions/experiences';
 import { CATEGORIES, CATEGORY_COLOR, CATEGORY_LABEL, type Category } from '@/lib/categories';
 import { formatDay, today } from '@/lib/dates';
+import { shrinkPhoto, uploadPicture } from '@/lib/picture';
 import type { Reaction } from '@/lib/ranking';
 import { autocorrection } from '@/lib/suggest/rank';
 import { parseQuery } from '@/lib/suggest/query';
@@ -32,18 +33,6 @@ type Choice = {
   /** The AI said it can be stacked. */
   passed: boolean;
 };
-
-async function uploadPhoto(file: File): Promise<string> {
-  if (process.env.NEXT_PUBLIC_STACKS_LOCAL !== '1') {
-    return (await upload(file.name, file, { access: 'public', handleUploadUrl: '/api/upload' })).url;
-  }
-  const body = new FormData();
-  body.set('file', file);
-  const response = await fetch('/api/upload/local', { method: 'POST', body });
-  const result = (await response.json()) as { url?: string; error?: string };
-  if (!result.url) throw new Error(result.error ?? 'Upload failed');
-  return result.url;
-}
 
 /** Things people do bring their own verb. For the rest it is the typed one, or else what others did, if it fits. */
 function verbOf(suggestion: Suggestion, typed: string | null): string {
@@ -165,7 +154,8 @@ export default function LogExperienceForm({
       setPhotos((prev) => [...prev, { key, previewUrl: URL.createObjectURL(file) }]);
       const finish = (change: Partial<PendingPhoto>) =>
         setPhotos((prev) => prev.map((p) => (p.key === key ? { ...p, ...change } : p)));
-      uploadPhoto(file)
+      shrinkPhoto(file)
+        .then((photo) => uploadPicture(photo, 'photo.jpg'))
         .then((uploadedUrl) => finish({ uploadedUrl }))
         .catch((error: Error) => finish({ error: error.message }));
     });
@@ -347,14 +337,14 @@ export default function LogExperienceForm({
         <label htmlFor="description" className="mb-1 block font-bold">
           Say something about it <span className="font-normal text-mute">(optional)</span>
         </label>
-        <textarea
+        <MentionField
           id="description"
           rows={3}
           maxLength={5000}
           value={description}
           onFocus={() => setMovedOn(true)}
-          onChange={(e) => setDescription(e.target.value)}
-          className="field text-lg"
+          onChange={setDescription}
+          className="text-lg"
         />
       </div>
 

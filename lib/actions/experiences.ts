@@ -6,11 +6,13 @@ import { z } from 'zod';
 import { requireUserId } from '@/lib/auth';
 import { CATEGORIES } from '@/lib/categories';
 import { getDb } from '@/lib/db';
+import { mentionedPeople, notify, whoDidItToo } from '@/lib/notifications';
 import { REACTIONS, type Reaction } from '@/lib/ranking';
 import { insertInMiddle, lockStack, saveStack } from '@/lib/stack';
 import { wholeTourKey } from '@/lib/suggest/link';
 import { didKey, isActivity } from '@/lib/suggest/verbs';
 import { saveThing } from '@/lib/things';
+import { isUpload } from '@/lib/uploads';
 
 const logSchema = z.object({
   // The words become the address of its page, so there has to be at least one.
@@ -26,7 +28,7 @@ const logSchema = z.object({
   description: z.string().trim().max(5000, 'That note is too long'),
   location: z.string().trim().max(200, 'That place name is too long'),
   experiencedAt: z.iso.date('Pick a date'),
-  photoUrls: z.array(z.string().max(2000)).max(20, 'Up to 20 photos'),
+  photoUrls: z.array(z.string().max(2000).refine(isUpload, "One of the photos didn't upload. Try it again.")).max(20, 'Up to 20 photos'),
 });
 
 export type LogExperienceInput = z.infer<typeof logSchema>;
@@ -46,6 +48,7 @@ export async function logExperience(input: LogExperienceInput): Promise<{ error:
 
   const { id, rivals } = await getDb().$transaction(async (tx) => {
     const stack = await lockStack(tx, userId);
+    const others = await whoDidItToo(tx, key, userId);
     const experience = await tx.experience.create({
       data: {
         userId,
@@ -65,6 +68,9 @@ export async function logExperience(input: LogExperienceInput): Promise<{ error:
     await tx.activityEvent.create({
       data: { actorId: userId, eventType: 'LOGGED_EXPERIENCE', experienceId: experience.id },
     });
+    const mentioned = await mentionedPeople(tx, description);
+    await notify(tx, { type: 'MENTIONED', actorId: userId, experienceId: experience.id }, mentioned);
+    await notify(tx, { type: 'DID_TOO', actorId: userId, experienceId: experience.id }, others.filter((other) => !mentioned.includes(other)));
     // Scored right away, so it has a place even if the matchups are skipped.
     await saveStack(tx, userId, insertInMiddle(stack, { id: experience.id, reaction }));
     return { id: experience.id, rivals: rivalsOf(stack, reaction) };
@@ -94,6 +100,31 @@ export async function reactToExperience(experienceId: string, reaction: Reaction
 
   revalidatePath('/', 'layout');
   redirect(rivals > 0 ? `/rank/${experienceId}` : `/experience/${experienceId}`);
+}
+
+const editSchema = logSchema.pick({ description: true, location: true, experiencedAt: true });
+
+/** Changes what you said about it, and when and where it was. What you did stays: that decides the page and the rank. */
+export async function editExperience(experienceId: string, input: z.infer<typeof editSchema>): Promise<{ error: string }> {
+  const userId = await requireUserId();
+  const parsed = editSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Something is missing' };
+  const { description, location, experiencedAt } = parsed.data;
+
+  const isDone = await getDb().$transaction(async (tx) => {
+    const before = await tx.experience.findFirst({ where: { id: experienceId, userId }, select: { description: true } });
+    if (!before) return false;
+    await tx.experience.update({
+      where: { id: experienceId },
+      data: { description: description || null, location: location || null, experiencedAt: new Date(experiencedAt) },
+    });
+    await notify(tx, { type: 'MENTIONED', actorId: userId, experienceId }, await mentionedPeople(tx, description, before.description));
+    return true;
+  });
+  if (!isDone) return { error: "That experience doesn't exist any more" };
+
+  revalidatePath('/', 'layout');
+  redirect(`/experience/${experienceId}`);
 }
 
 export async function deleteExperience(experienceId: string) {
