@@ -1,40 +1,44 @@
 /**
- * A stack is an ordered list, best first. A rating decides roughly where something lands; matchups
- * decide exactly where. These functions are pure so the browser and the server share the same rules.
+ * A stack is an ordered list, best first. You say whether you liked something; matchups against things
+ * you felt the same about find its exact place; the place decides the score. Nobody types a number.
+ * These functions are pure so the browser and the server share the same rules.
  */
 
-/** Four matchups can tell apart 15 slots, so look at most 7 places either side of the first guess. */
-const WINDOW = 7;
+/** Best first: everything liked ranks above everything that was fine. */
+export const REACTIONS = ['LIKED', 'FINE', 'DISLIKED'] as const;
+export type Reaction = (typeof REACTIONS)[number];
+
+export const REACTION_LABEL: Record<Reaction, string> = {
+  LIKED: 'Liked it',
+  FINE: 'It was fine',
+  DISLIKED: "Didn't like it",
+};
+
+/** Lowest and highest score each reaction can end up with. */
+const BAND: Record<Reaction, [number, number]> = { LIKED: [6.7, 10], FINE: [3.4, 6.6], DISLIKED: [0, 3.3] };
 
 /**
- * The slot (0..n) that disagrees with the fewest existing ratings. Ratings can be out of order in
- * the stack, because a 7 is allowed to beat a 9. Among equally good slots it takes the middle one.
+ * Score out of 10 for the item at `index` (0 = best) of `count` with the same reaction. Items sit in the
+ * middle of equal steps, so your first favourite is an 8.4 and has to beat more things to get near 10.
  */
-export function slotForRating(ratings: (number | null)[], rating: number): number {
-  let cost = ratings.filter((r) => r !== null && r > rating).length;
-  let best = cost;
-  let slots = [0];
+export function scoreAt(reaction: Reaction, index: number, count: number): number {
+  const [low, high] = BAND[reaction];
+  return Math.round((high - ((high - low) * (index + 0.5)) / count) * 10) / 10;
+}
 
-  ratings.forEach((r, i) => {
-    if (r !== null && r > rating) cost -= 1;
-    if (r !== null && r < rating) cost += 1;
-    if (cost < best) {
-      best = cost;
-      slots = [i + 1];
-    } else if (cost === best) {
-      slots.push(i + 1);
-    }
+/** Puts a stack in order of reaction, keeping the order within each, and scores everything in it. */
+export function arrange<T extends { reaction: Reaction }>(items: T[]): (T & { score: number })[] {
+  return REACTIONS.flatMap((reaction) => {
+    const group = items.filter((item) => item.reaction === reaction);
+    return group.map((item, i) => ({ ...item, score: scoreAt(reaction, i, group.length) }));
   });
-
-  return slots[Math.floor(slots.length / 2)];
 }
 
 /** Range of slots still possible for the item being placed. Finished when lo === hi. */
 export type Placement = { lo: number; hi: number };
 
-export function startPlacement(count: number, slot: number): Placement {
-  return { lo: Math.max(0, slot - WINDOW), hi: Math.min(count, slot + WINDOW) };
-}
+/** Halving the range each time, 7 rivals take 3 questions, 31 take 5 and 127 take 7. */
+export const startPlacement = (rivals: number): Placement => ({ lo: 0, hi: rivals });
 
 /** Index of the next opponent, or null when the slot is settled. */
 export function opponentIndex({ lo, hi }: Placement): number | null {
@@ -45,10 +49,4 @@ export function answerPlacement(placement: Placement, newItemWon: boolean): Plac
   const pivot = opponentIndex(placement);
   if (pivot === null) return placement;
   return newItemWon ? { lo: placement.lo, hi: pivot } : { lo: pivot + 1, hi: placement.hi };
-}
-
-/** Moves `id` so that it sits at `slot`, counted in the list without `id`. */
-export function moveTo(order: string[], id: string, slot: number): string[] {
-  const rest = order.filter((other) => other !== id);
-  return [...rest.slice(0, slot), id, ...rest.slice(slot)];
 }

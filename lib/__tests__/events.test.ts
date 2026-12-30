@@ -41,6 +41,10 @@ describe('parseQuery', () => {
     ['It Takes Two', 'It Takes Two'],
     ['breakfast at tiffanys', 'breakfast at tiffanys'],
     ['The Bear', 'Bear'],
+    ['went hiking mission peak yesterday', 'mission peak'],
+    ['hiked up Mission Peak', 'Mission Peak'],
+    ['went hiking', 'hiking'],
+    ['skydiving in monterey', 'skydiving in monterey'],
   ])('%s', (text, core) => expect(parseQuery(text, TODAY).core).toBe(core));
 
   it('separates who from where', () => {

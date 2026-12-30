@@ -24,6 +24,13 @@ enum ExperienceCategory {
   OTHER
 }
 
+/// Best first: this is also the order of the stack.
+enum Reaction {
+  LIKED
+  FINE
+  DISLIKED
+}
+
 /// Keyed by Clerk user id — no separate "account" model needed.
 model Profile {
   id          String   @id
@@ -32,6 +39,10 @@ model Profile {
   bio         String?
   avatarUrl   String?
   bannerUrl   String?
+  /// A city the user picked, to find people nearby. Its centre, rounded to about 10 km, never a street address.
+  areaName    String?
+  areaLat     Float?
+  areaLng     Float?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -42,6 +53,8 @@ model Profile {
   comments       Comment[]
   following      Follow[]        @relation("Follower")
   followers      Follow[]        @relation("Following")
+
+  @@index([areaLat, areaLng])
 }
 
 /// A logged real-world experience: something the user did, with optional photos.
@@ -59,10 +72,14 @@ model Experience {
   /// Which known thing this is, e.g. "worldcup:2026-06-13:brazil-morocco", "game:nba:401772994",
   /// "wikipedia:36581929" or "osm:N931799207". Null when the user kept their own wording.
   catalogKey String?
-  /// 1-10, the user's own score. Null means not rated yet.
-  rating     Int?
-  /// Place in the user's stack, 0 = best. Set by the rating, then refined by matchups. Null = unranked.
+  /// Null means not ranked yet.
+  reaction   Reaction?
+  /// Place in the user's stack, 0 = best. Everything liked comes before everything fine. Null = unranked.
   rankOrder  Int?
+  /// Out of 10, worked out from that place by lib/ranking.ts. Never typed in.
+  score      Float?
+  /// The 1-10 rating people typed before December 30, 2026. No longer read or written.
+  rating     Int?
 
   photos   ExperiencePhoto[]
   likes    Like[]
@@ -72,9 +89,28 @@ model Experience {
 
   @@index([userId, experiencedAt])
   @@index([userId, rankOrder])
+  @@index([catalogKey(ops: raw("text_pattern_ops"))])
+  @@index([createdAt])
 }
 
-/// One "which was better?" answer.
+/// Something people can log that has a known identity: one film, one match, one mountain. Experiences
+/// point here through `catalogKey`, without a foreign key so that logging never depends on this row.
+model Thing {
+  key       String             @id
+  title     String
+  detail    String             @default("")
+  category  ExperienceCategory
+  /// yyyy-mm-dd, when it happened on one known day.
+  date      String?
+  location  String?
+  imageUrl  String?
+  about     String?
+  /// When Wikipedia was last asked for the picture and text.
+  checkedAt DateTime?
+  createdAt DateTime           @default(now())
+}
+
+/// One "which did you like more?" answer.
 model Matchup {
   id        String     @id @default(cuid())
   userId    String

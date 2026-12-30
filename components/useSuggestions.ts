@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { today } from '@/lib/dates';
 import { lookUpPlace } from '@/lib/suggest/places';
 import { parseQuery } from '@/lib/suggest/query';
-import { mergeSuggestions } from '@/lib/suggest/rank';
+import { favourNearby, mergeSuggestions } from '@/lib/suggest/rank';
 import type { Suggestion } from '@/lib/suggest/types';
 import { searchWeb } from '@/lib/suggest/web';
 
@@ -24,7 +24,7 @@ async function ask(path: string, signal: AbortSignal): Promise<Suggestion[]> {
 }
 
 /** Suggestions for `text`: our own data at once, then real games, Wikipedia, tour dates and places. */
-export function useSuggestions(text: string, enabled = true) {
+export function useSuggestions(text: string, areaName: string | null, enabled = true) {
   const query = text.trim();
   const active = enabled && query.length >= MIN_LENGTH;
   const [state, setState] = useState<State>(EMPTY);
@@ -86,7 +86,7 @@ export function useSuggestions(text: string, enabled = true) {
   const status = !active ? 'idle' : !current || state.waiting > 0 ? 'waiting' : state.failed ? 'failed' : 'done';
   return {
     /** While a new search runs, the previous list stays up so the page doesn't jump. */
-    suggestions: active ? mergeSuggestions(Object.values(state.found).flat()) : [],
+    suggestions: active ? mergeSuggestions(favourNearby(Object.values(state.found).flat(), areaName)) : [],
     /** True once the list belongs to exactly this text, so it is safe to act on. */
     current,
     status: status as 'idle' | 'waiting' | 'done' | 'failed',

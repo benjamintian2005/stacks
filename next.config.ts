@@ -9,10 +9,13 @@ const ownAddresses = () =>
     .map((address) => address.address);
 
 const nextConfig: NextConfig = {
+  // The feed became the home page. Old links and home-screen bookmarks still work.
+  redirects: async () => [{ source: '/feed', destination: '/', permanent: true }],
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: '*.public.blob.vercel-storage.com' },
       { protocol: 'https', hostname: 'img.clerk.com' },
+      { protocol: 'https', hostname: 'upload.wikimedia.org' },
     ],
   },
   // The local-mode database loads its own WebAssembly files, which bundling would break.

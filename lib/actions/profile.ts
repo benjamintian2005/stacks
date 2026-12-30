@@ -1,5 +1,6 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { redirect } from 'next/navigation';
 import { requireUserId } from '@/lib/auth';
@@ -64,5 +65,25 @@ export async function updateProfile(input: UpdateProfileInput): Promise<CreatePr
     },
   });
 
+  return {};
+}
+
+const areaSchema = z
+  .object({ name: z.string().trim().min(1).max(100), lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) })
+  .nullable();
+
+/** The city used for "near you". Null removes it. */
+export async function setArea(input: z.infer<typeof areaSchema>): Promise<CreateProfileResult> {
+  const userId = await requireUserId();
+  const parsed = areaSchema.safeParse(input);
+  if (!parsed.success) return { error: "That place didn't work. Try another one." };
+  const area = parsed.data;
+  // One decimal is about 10 km: enough to find people nearby, useless for finding someone's street.
+  const coarse = (degrees: number) => Math.round(degrees * 10) / 10;
+  await getDb().profile.update({
+    where: { id: userId },
+    data: { areaName: area?.name ?? null, areaLat: area ? coarse(area.lat) : null, areaLng: area ? coarse(area.lng) : null },
+  });
+  revalidatePath('/', 'layout');
   return {};
 }

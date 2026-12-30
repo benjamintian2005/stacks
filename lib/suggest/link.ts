@@ -1,13 +1,25 @@
 import { isCategory } from '@/lib/categories';
 import type { Suggestion } from './types';
 
-/** Opens the log form with this already filled in. */
-export function logHref(suggestion: Suggestion): string {
+type Linkable = Pick<Suggestion, 'key' | 'title' | 'detail' | 'category'> & { date?: string | null; location?: string | null };
+
+function describe(suggestion: Linkable): URLSearchParams {
   const query = new URLSearchParams({ title: suggestion.title, kind: suggestion.category, detail: suggestion.detail });
-  if (suggestion.key) query.set('key', suggestion.key);
   if (suggestion.date) query.set('date', suggestion.date);
   if (suggestion.location) query.set('where', suggestion.location);
+  return query;
+}
+
+/** Opens the log form with this already filled in. */
+export function logHref(suggestion: Linkable): string {
+  const query = describe(suggestion);
+  if (suggestion.key) query.set('key', suggestion.key);
   return `/log?${query}`;
+}
+
+/** The page of something known. The description comes along in case nobody has logged it yet. */
+export function thingHref(key: string, suggestion?: Linkable): string {
+  return `/thing/${encodeURIComponent(key)}${suggestion ? `?${describe(suggestion)}` : ''}`;
 }
 
 type Params = Record<string, string | string[] | undefined>;

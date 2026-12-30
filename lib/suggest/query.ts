@@ -5,8 +5,8 @@ const LEAD = new RegExp(
   '^(?:(?:so|just|finally|also|today|yesterday|last night)\\s+)*' +
     '(?:(?:i|we|me and \\w+|\\w+ and i|my (?:friends?|family|wife|husband|partner|dad|mom|brother|sister)(?: and i)?)\\s+)?' +
     '(?:(?:just|finally|also|recently)\\s+)*' +
-    '(?:(?:(?:went|go|going|been|got|gone)\\s+(?:to\\s+)?(?:go\\s+)?(?:(?:see|watch|try|eat at)\\s+)?' +
-    '|(?:see|saw|seen|seeing|watched|watching|attended|visited|visiting|did|tried|played|playing|read|reading|finished|beat|heard|hiked|hiking|climbed|explored|toured|binged|rewatched|reread)\\s+' +
+    '(?:(?:(?:went|go|going|been|got|gone)\\s+(?:to\\s+)?(?:go\\s+)?(?:(?:see|watch|try|eat at|visit|explore|(?:hike|hiking|climb|climbing)(?: up| at| in| on)?)\\s+)?' +
+    '|(?:see|saw|seen|seeing|watched|watching|attended|visited|visiting|did|tried|played|playing|read|reading|finished|beat|heard|(?:hiked|hiking|climbed|climbing)(?: up| at| in| on)?|explored|toured|binged|rewatched|reread)\\s+' +
     '|(?:listened to|ate at|ate|had|had dinner at|had lunch at|dinner at|lunch at|brunch at|breakfast at(?! tiffany)|drinks at|trip to)\\s+))?',
   'i',
 );

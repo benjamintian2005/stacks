@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { UserButton } from '@clerk/nextjs';
+import AreaPicker from '@/components/AreaPicker';
 import SettingsForm from '@/components/SettingsForm';
 import { requireProfile } from '@/lib/auth';
 import { isLocalMode } from '@/lib/local-mode';
@@ -19,6 +20,9 @@ export default async function SettingsPage() {
         {!isLocalMode && <UserButton />}
       </div>
       <SettingsForm initialDisplayName={profile.displayName ?? ''} initialBio={profile.bio ?? ''} />
+      <section id="city" className="mt-8 border-t border-line pt-6">
+        <AreaPicker current={profile.areaName} />
+      </section>
     </div>
   );
 }

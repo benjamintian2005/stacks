@@ -16,9 +16,25 @@ const MOST_WHEN_SURE = 3;
 function isSame(a: Suggestion, b: Suggestion): boolean {
   if (a.key !== null && a.key === b.key) return true;
   if (normalize(a.title) !== normalize(b.title)) return false;
+  // Two articles, or two entries on the map, with one name are different things: there are two Mission Peaks.
+  const catalog = (s: Suggestion) => s.key?.split(':')[0];
+  if (a.key && b.key && catalog(a) === catalog(b) && a.source !== 'yours' && b.source !== 'yours') return false;
   // Two nights of one tour, or two meetings of the same teams, are different things.
   if (a.date || b.date) return a.date === b.date;
   return a.source !== b.source || a.detail === b.detail;
+}
+
+const LOCAL = ['OUTDOORS', 'PLACES', 'FOOD'];
+/** Just over CLEAR_LEAD, so it settles a tie between namesakes but never beats a better match. */
+const HEAD_START = 0.05;
+
+/** Of two peaks or diners with the same name, the one in the user's own state is likelier. */
+export function favourNearby(suggestions: Suggestion[], areaName: string | null): Suggestion[] {
+  const region = areaName?.split(', ').at(-1)?.toLowerCase();
+  if (!region) return suggestions;
+  return suggestions.map((s) =>
+    LOCAL.includes(s.category) && `${s.detail} ${s.location ?? ''}`.toLowerCase().includes(region) ? { ...s, score: s.score + HEAD_START } : s,
+  );
 }
 
 /** Best first, without weak matches or the same thing twice. */

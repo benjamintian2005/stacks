@@ -3,24 +3,18 @@
 import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import Duel, { type Contender } from '@/components/Duel';
+import Score from '@/components/Score';
 import { placeExperience, type Result } from '@/lib/actions/matchups';
 import { answerPlacement, opponentIndex, startPlacement } from '@/lib/ranking';
 
-/** Up to four quick matchups that find the exact spot for something just rated. */
-export default function PlacementFlow({
-  item,
-  others,
-  slot,
-}: {
-  item: Contender;
-  /** Everything else in the stack, best first. */
-  others: Contender[];
-  /** Where the rating put it, counted among `others`. */
-  slot: number;
-}) {
-  const [placement, setPlacement] = useState(() => startPlacement(others.length, slot));
+type Outcome = { score: number; place: number; total: number };
+
+/** A few quick matchups that find the exact spot, and with it the score, of something just logged. */
+export default function PlacementFlow({ item, rivals }: { item: Contender; /** Everything with the same reaction, best first. */ rivals: Contender[] }) {
+  const [placement, setPlacement] = useState(() => startPlacement(rivals.length));
   const [results, setResults] = useState<Result[]>([]);
   const [finalSlot, setFinalSlot] = useState<number | null>(null);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [failed, setFailed] = useState(false);
   const saving = useRef(false);
 
@@ -31,13 +25,13 @@ export default function PlacementFlow({
       setFailed(false);
       setFinalSlot(at);
       try {
-        await placeExperience(item.id, { aboveId: others[at - 1]?.id ?? null, belowId: others[at]?.id ?? null }, answers);
+        setOutcome(await placeExperience(item.id, { aboveId: rivals[at - 1]?.id ?? null, belowId: rivals[at]?.id ?? null }, answers));
       } catch {
         setFailed(true);
       }
       saving.current = false;
     },
-    [item.id, others],
+    [item.id, rivals],
   );
 
   const rivalIndex = opponentIndex(placement);
@@ -45,7 +39,7 @@ export default function PlacementFlow({
   const onPick = useCallback(
     (winner: 0 | 1) => {
       if (rivalIndex === null || finalSlot !== null) return;
-      const rival = others[rivalIndex];
+      const rival = rivals[rivalIndex];
       const won = winner === 0;
       const answers = [...results, won ? { winnerId: item.id, loserId: rival.id } : { winnerId: rival.id, loserId: item.id }];
       const next = answerPlacement(placement, won);
@@ -53,21 +47,32 @@ export default function PlacementFlow({
       setPlacement(next);
       if (opponentIndex(next) === null) void save(next.lo, answers);
     },
-    [finalSlot, item.id, others, placement, results, rivalIndex, save],
+    [finalSlot, item.id, rivals, placement, results, rivalIndex, save],
   );
 
   if (finalSlot !== null || rivalIndex === null) {
     const at = finalSlot ?? placement.lo;
     return (
       <div role="status">
-        <p className="title text-7xl tabular-nums">
-          #{at + 1}
-          <span className="text-3xl"> of {others.length + 1}</span>
-        </p>
-        <p className="mt-3 text-lg font-semibold">{item.title}</p>
-        <p className="text-mute">
-          {others[at - 1] && `Just behind ${others[at - 1].title}. `}
-          {others[at] && `Ahead of ${others[at].title}.`}
+        <p className="text-lg font-semibold">You rated</p>
+        <h1 className="title text-4xl">{item.title}</h1>
+        <div className="mt-4 flex min-h-20 items-center gap-4">
+          {outcome ? (
+            <>
+              <span className="scale-150 pl-4 pr-6">
+                <Score value={outcome.score} size="large" />
+              </span>
+              <span className="text-lg font-semibold">
+                #{outcome.place} of {outcome.total}
+              </span>
+            </>
+          ) : (
+            !failed && <span className="text-mute">Working out the score…</span>
+          )}
+        </div>
+        <p className="mt-2 text-mute">
+          {rivals[at - 1] && `Just behind ${rivals[at - 1].title}. `}
+          {rivals[at] && `Ahead of ${rivals[at].title}.`}
         </p>
         {failed && (
           <p role="alert" className="mt-4 font-semibold text-red-700 dark:text-red-400">
@@ -78,8 +83,8 @@ export default function PlacementFlow({
           </p>
         )}
         <div className="mt-6 flex gap-2">
-          <Link href="/" className="btn btn-main flex-1">
-            See your stack
+          <Link href={`/experience/${item.id}`} className="btn btn-main flex-1">
+            See the post
           </Link>
           <Link href="/log" className="btn btn-quiet flex-1">
             Log another
@@ -89,10 +94,12 @@ export default function PlacementFlow({
     );
   }
 
+  const left = Math.ceil(Math.log2(placement.hi - placement.lo + 1));
   return (
     <div>
-      <h1 className="title mb-3 text-3xl">Which was better?</h1>
-      <Duel pair={[item, others[rivalIndex]]} onPick={onPick} />
+      <h1 className="title text-3xl">Which did you like more?</h1>
+      <p className="mb-3 mt-1 text-mute">{left === 1 ? 'Last one' : `At most ${left} to go`}</p>
+      <Duel pair={[item, rivals[rivalIndex]]} onPick={onPick} />
       <button type="button" onClick={() => void save(rivalIndex + 1, results)} className="btn btn-quiet mt-3 w-full">
         Too close to call
       </button>

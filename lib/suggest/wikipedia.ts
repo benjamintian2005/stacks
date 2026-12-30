@@ -41,7 +41,7 @@ const KINDS: [Category, RegExp][] = [
   ['OTHER', /festival|\bevent\b(?! (?:venue|cent))|holiday|ceremony|\bconvention\b(?! cent)|parade|eclipse|\bexpo\b|\bconference\b(?! cent)|\bfair\b|carnival|celebration|\bgala\b/i],
   [
     'OUTDOORS',
-    /mountain|\bpeak\b|volcano|national park|state park|national monument|seashore|\btrail\b|\bbeach\b|\blake\b|waterfall|canyon|glacier|rock formation|\bforest\b|nature reserve|\bcaves?\b|\bvalley\b|\bdesert\b|\breef\b|\bislands?\b|hiking|ski (area|resort)/i,
+    /mountain|\bpeak\b|volcano|(?:national|state|regional|provincial|public|county) park\b|open space|preserve\b|national monument|seashore|\btrail\b|\bbeach\b|\blake\b|waterfall|canyon|glacier|rock formation|\bforest\b|nature reserve|\bcaves?\b|\bvalley\b|\bdesert\b|\breef\b|\bislands?\b|hiking|ski (area|resort)/i,
   ],
   [
     'PLACES',

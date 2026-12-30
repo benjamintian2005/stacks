@@ -25,7 +25,7 @@
   --font-sans: var(--font-archivo), system-ui, sans-serif;
 }
 
-/* Slabs keep the same colours in light and dark, always with `text-slab` on top. */
+/* Colours stay the same in light and dark, always with `text-slab` on top. */
 @theme {
   --color-slab: #111111;
   --color-sports: #7ed957;
@@ -37,6 +37,9 @@
   --color-games: #ffd84a;
   --color-books: #dcae88;
   --color-other: #d8d3c8;
+  --color-liked: #7ed957;
+  --color-fine: #ffd84a;
+  --color-disliked: #ff9c8a;
 }
 
 @layer base {

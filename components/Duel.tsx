@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import Image from 'next/image';
-import { CATEGORY_COLOR, type Category } from '@/lib/categories';
+import { CATEGORY_COLOR, CATEGORY_LABEL, type Category } from '@/lib/categories';
 
 export type Contender = { id: string; title: string; category: Category; detail: string; photoUrl: string | null };
 
@@ -31,9 +31,10 @@ export default function Duel({ pair, onPick }: { pair: [Contender, Contender]; o
         >
           {contender.photoUrl && (
             <span className="absolute inset-y-0 right-0 w-1/3">
-              <Image src={contender.photoUrl} alt="" fill sizes="220px" className="object-cover" />
+              <Image src={contender.photoUrl} alt="" fill sizes="220px" className="object-cover" unoptimized={contender.photoUrl.includes('wikimedia.org')} />
             </span>
           )}
+          <span className="mb-auto text-sm font-bold">{CATEGORY_LABEL[contender.category]}</span>
           <span className={`title line-clamp-4 text-3xl ${contender.photoUrl ? 'pr-[36%]' : ''}`}>{contender.title}</span>
           <span className={`mt-1 text-sm font-medium ${contender.photoUrl ? 'pr-[36%]' : ''}`}>{contender.detail}</span>
         </button>

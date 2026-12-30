@@ -1,53 +1,133 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import Avatar from '@/components/Avatar';
+import EntryList from '@/components/EntryList';
 import FollowButton from '@/components/FollowButton';
-import StackList from '@/components/StackList';
+import Post from '@/components/Post';
+import Tabs from '@/components/Tabs';
 import { requireUserId } from '@/lib/auth';
+import { CATEGORIES, CATEGORY_LABEL, isCategory } from '@/lib/categories';
 import { getDb } from '@/lib/db';
-import { bestFirst, slabSelect } from '@/lib/stack';
+import { findPosts } from '@/lib/posts';
+import { bestFirst, entrySelect } from '@/lib/stack';
+import { picturesFor } from '@/lib/things';
 
-type Props = { params: Promise<{ username: string }> };
+type Props = { params: Promise<{ username: string }>; searchParams: Promise<{ tab?: string; kind?: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `@${(await params).username}` };
 }
 
-export default async function ProfilePage({ params }: Props) {
+/** A person: their ranking, and everything they posted. */
+export default async function ProfilePage({ params, searchParams }: Props) {
   const { username } = await params;
+  const { tab, kind } = await searchParams;
   const userId = await requireUserId();
-  const profile = await getDb().profile.findUnique({ where: { username } });
+  const profile = await getDb().profile.findUnique({
+    where: { username },
+    include: { _count: { select: { experiences: true, followers: true, following: true } } },
+  });
   if (!profile) notFound();
 
-  const isOwnProfile = profile.id === userId;
-  const [following, experiences] = await Promise.all([
-    isOwnProfile
-      ? null
-      : getDb().follow.findUnique({ where: { followerId_followingId: { followerId: userId, followingId: profile.id } } }),
-    getDb().experience.findMany({ where: { userId: profile.id }, select: slabSelect, orderBy: bestFirst }),
-  ]);
-  const places = new Map(experiences.filter((slab) => slab.rankOrder !== null).map((slab, i) => [slab.id, i + 1]));
+  const isMe = profile.id === userId;
+  const base = `/u/${profile.username}`;
+  const followed = isMe
+    ? null
+    : await getDb().follow.findUnique({ where: { followerId_followingId: { followerId: userId, followingId: profile.id } } });
+  const counts = [
+    [profile._count.experiences, 'logged'],
+    [profile._count.following, 'following'],
+    [profile._count.followers, profile._count.followers === 1 ? 'follower' : 'followers'],
+  ] as const;
 
   return (
-    <div className="page">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="title text-4xl">{profile.displayName || profile.username}</h1>
-          <p className="mt-1 text-mute">@{profile.username}</p>
+    <div className="mx-auto max-w-[40rem] sm:border-x sm:border-line">
+      <div className="p-4">
+        <div className="flex items-start justify-between gap-3">
+          <Avatar person={profile} size="h-20 w-20 text-4xl" />
+          {isMe ? (
+            <Link href="/settings" className="btn btn-quiet shrink-0">
+              Settings
+            </Link>
+          ) : (
+            <FollowButton targetUserId={profile.id} initialIsFollowing={!!followed} />
+          )}
         </div>
-        {isOwnProfile ? (
-          <Link href="/settings" className="btn btn-quiet shrink-0">
-            Settings
-          </Link>
-        ) : (
-          <FollowButton targetUserId={profile.id} initialIsFollowing={!!following} />
-        )}
+        <h1 className="title mt-3 text-3xl">{profile.displayName || profile.username}</h1>
+        <p className="text-mute">{[`@${profile.username}`, profile.areaName].filter(Boolean).join(' · ')}</p>
+        {profile.bio && <p className="mt-2 whitespace-pre-wrap text-[1.0625rem] leading-snug">{profile.bio}</p>}
+        <p className="mt-2 flex flex-wrap gap-x-4 text-mute">
+          {counts.map(([count, label]) => (
+            <span key={label}>
+              <b className="tabular-nums text-ink">{count}</b> {label}
+            </span>
+          ))}
+        </p>
       </div>
-      {profile.bio && <p className="mt-4 text-lg">{profile.bio}</p>}
 
-      <div className="mt-6">
-        {experiences.length === 0 ? <p className="text-lg">Nothing logged yet.</p> : <StackList slabs={experiences} places={places} />}
-      </div>
+      <Tabs
+        label="Profile"
+        tabs={[
+          { href: base, label: 'Ranking', active: tab !== 'posts' },
+          { href: `${base}?tab=posts`, label: 'Posts', active: tab === 'posts' },
+        ]}
+      />
+      {tab === 'posts' ? <Posts userId={userId} profileId={profile.id} /> : <Ranking profileId={profile.id} base={base} kind={kind} isMe={isMe} />}
+    </div>
+  );
+}
+
+const Empty = ({ isMe = false }: { isMe?: boolean }) => (
+  <div className="p-4">
+    <p className="text-lg">{isMe ? "What's the best thing you've ever done? Log a few and find out." : 'Nothing logged yet.'}</p>
+    {isMe && (
+      <Link href="/log" className="btn btn-main mt-4">
+        Log the first one
+      </Link>
+    )}
+  </div>
+);
+
+async function Posts({ userId, profileId }: { userId: string; profileId: string }) {
+  const posts = await findPosts(userId, { userId: profileId });
+  return posts.length === 0 ? <Empty /> : posts.map((post) => <Post key={post.id} post={post} />);
+}
+
+async function Ranking({ profileId, base, kind, isMe }: { profileId: string; base: string; kind?: string; isMe: boolean }) {
+  const all = await getDb().experience.findMany({ where: { userId: profileId }, select: entrySelect, orderBy: bestFirst });
+  if (all.length === 0) return <Empty isMe={isMe} />;
+
+  const category = isCategory(kind) ? kind : null;
+  const shown = category ? all.filter((entry) => entry.category === category) : all;
+  const ranked = shown.filter((entry) => entry.reaction !== null);
+  const unranked = shown.filter((entry) => entry.reaction === null);
+  const kinds = CATEGORIES.filter((c) => all.some((entry) => entry.category === c));
+  const pictures = await picturesFor(shown.map((entry) => entry.catalogKey));
+
+  return (
+    <div className="px-4 pb-6">
+      {kinds.length > 1 && (
+        <nav aria-label="Filter by kind" className="-mx-4 flex gap-1 overflow-x-auto px-4 py-2 text-sm">
+          {[null, ...kinds].map((c) => (
+            <Link
+              key={c ?? 'all'}
+              href={c ? `${base}?kind=${c}` : base}
+              aria-current={category === c ? 'true' : undefined}
+              className={`flex min-h-11 shrink-0 items-center rounded-lg px-3 font-semibold ${category === c ? 'bg-ink text-ground' : 'text-mute'}`}
+            >
+              {c === null ? 'Everything' : c === 'OTHER' ? 'Other' : CATEGORY_LABEL[c]}
+            </Link>
+          ))}
+        </nav>
+      )}
+      <EntryList entries={ranked} places={new Map(ranked.map((entry, i) => [entry.id, i + 1]))} pictures={pictures} />
+      {unranked.length > 0 && (
+        <section className="mt-8">
+          <h2 className="title mb-1 text-2xl">Not ranked yet</h2>
+          <EntryList entries={unranked} pictures={pictures} />
+        </section>
+      )}
     </div>
   );
 }

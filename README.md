@@ -1,7 +1,8 @@
 # Stacks
 
-Log the things you go and do (a World Cup match, a concert, a hike, a meal), rate them out of 10, and pit
-them against each other until you know what the best thing you've ever done is.
+Log the things you go and do (a World Cup match, a concert, a hike, a meal, an album), say whether you liked
+them, and pit them against each other. Your picks work out a score for everything, and every known thing has a
+page with what everyone, the people you follow and the people near you made of it.
 
 Live at **https://stacks-mu-seven.vercel.app**.
 
@@ -62,17 +63,22 @@ in `lib/db.ts`.
   via `proxy.ts` (Next 16's renamed middleware).
 - **Logging** (`/log`): type what you did in your own words and it is matched to a known thing, with its date and
   place filled in when those are known. A sure match replaces your text once you move on, and "Use my words" undoes
-  it. Then a rating, plus optional photos and a note.
-- **Ranking**: the rating decides roughly where something lands in your stack; up to four "which was better?"
-  matchups decide exactly where. The rules are in `lib/ranking.ts`.
-- **Search** (`/search`): people, your own entries (typos are fine), what others logged, and anything new to log.
-  Entries in someone's own words only show on their profile, never in other people's search results.
-- **Your stack** (`/`): everything you've ranked, best first, or by date, filtered by kind.
-- **Social**: follow/unfollow, a feed (`/feed`) of recent experiences from people you follow, likes and
-  comments on experiences.
-- **Profile browsing**: `/u/[username]` shows a user's bio and their logged experiences, with a follow
-  button.
-- **Where matches come from** (`lib/suggest`): things you logged before; every men's World Cup match since 1990
+  it. Then whether you liked it, plus optional words and photos.
+- **Ranking**: nobody types a number. You say "liked it", "it was fine" or "didn't like it", then answer "which did
+  you like more?" against things you felt the same about, whatever kind they are. Halving the list each time, 31
+  rivals take 5 questions. The place in your ranking decides the score: 6.7 to 10 for things you liked, 3.4 to 6.6
+  for fine, 0 to 3.3 for the rest. The rules are in `lib/ranking.ts`.
+- **Home** (`/`): posts from people you follow, people near you, or everyone.
+- **Things** (`/thing/[key]`): one page per known thing, with average scores (one vote per person), how many liked
+  it, how often it won a matchup, and what people said. Concert nights also count towards their tour.
+- **Search** (`/search`): things people rated, people, your own entries, and anything new to log. Typos are fine.
+- **Near you**: only for people who picked a city in Settings, and only shows others who did. The city's centre is
+  stored rounded to about 10 km, and "near" means within about 50 miles.
+- **Your own words stay with your people**: an entry that isn't a known thing shows on your profile and to your
+  followers, never in "Near you", in "Everyone" for strangers, or in other people's search.
+- **Social**: follow/unfollow, likes and comments.
+- **Profiles** (`/u/[username]`): someone's ranking, best first, and their posts.
+- **Where matches come from** (`lib/suggest`): things you or anyone else logged before; every men's World Cup match since 1990
   ([openfootball](https://github.com/openfootball/worldcup.json), public domain, stored in this repo); and these
   free services that need no key:
   - ESPN's schedules for single games: NBA, WNBA, NFL, MLB, NHL, college football and basketball, and soccer. This is

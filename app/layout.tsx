@@ -9,7 +9,7 @@ const archivo = Archivo({ subsets: ['latin'], axes: ['wdth'], variable: '--font-
 
 export const metadata: Metadata = {
   title: { default: 'Stacks', template: '%s | Stacks' },
-  description: 'Log the things you go and do, rate them, and pit them against each other.',
+  description: 'Log the things you go and do, pit them against each other, and see what your friends thought.',
   applicationName: 'Stacks',
   // Opens full screen, without Safari's bars, when added to an iPhone home screen.
   appleWebApp: { capable: true, title: 'Stacks', statusBarStyle: 'default' },

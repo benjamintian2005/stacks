@@ -1,102 +1,67 @@
-import type { ReactNode } from 'react';
 import Link from 'next/link';
-import StackList from '@/components/StackList';
-import { requireUserId } from '@/lib/auth';
-import { CATEGORIES, CATEGORY_LABEL, isCategory, type Category } from '@/lib/categories';
-import { getDb } from '@/lib/db';
-import { bestFirst, slabSelect } from '@/lib/stack';
+import AreaPicker from '@/components/AreaPicker';
+import Avatar from '@/components/Avatar';
+import Post from '@/components/Post';
+import Tabs from '@/components/Tabs';
+import { requireProfile } from '@/lib/auth';
+import { followedBy, livesNear } from '@/lib/people';
+import { findPosts } from '@/lib/posts';
 
-type Search = { view?: string; kind?: string };
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const profile = await requireProfile();
+  const { tab } = await searchParams;
+  const following = await followedBy(profile.id);
+  // With nobody to follow yet, your own posts alone would make a sad first screen.
+  const shown = tab === 'everyone' || tab === 'near' || tab === 'following' ? tab : following.length > 0 ? 'following' : 'everyone';
 
-export default async function HomePage({ searchParams }: { searchParams: Promise<Search> }) {
-  const userId = await requireUserId();
-  const { view, kind } = await searchParams;
-  const byDate = view === 'date';
-  const category = isCategory(kind) ? kind : null;
-
-  const all = await getDb().experience.findMany({ where: { userId }, select: slabSelect, orderBy: bestFirst });
-
-  if (all.length === 0) {
-    return (
-      <div className="page">
-        <h1 className="title text-5xl">What&apos;s the best thing you&apos;ve ever done?</h1>
-        <p className="mt-4 text-lg">
-          Log a few things you&apos;ve been to, seen or eaten. Rate them, pit them against each other, and find out.
-        </p>
-        <Link href="/log" className="btn btn-main mt-6">
-          Log the first one
-        </Link>
-      </div>
-    );
-  }
-
-  const shown = category ? all.filter((slab) => slab.category === category) : all;
-  const ranked = shown.filter((slab) => slab.rankOrder !== null);
-  const unranked = shown.filter((slab) => slab.rankOrder === null);
-  const places = new Map(ranked.map((slab, i) => [slab.id, i + 1]));
-  const kinds = CATEGORIES.filter((c) => all.some((slab) => slab.category === c));
-
-  const link = (next: { view?: 'date'; kind?: Category }) => {
-    const query = new URLSearchParams(next);
-    return query.size > 0 ? `/?${query}` : '/';
-  };
-  const keepView = byDate ? ({ view: 'date' } as const) : {};
-  const keepKind = category ? { kind: category } : {};
+  // Strangers only see things with a known identity here. What people put in their own words ("Dan's
+  // birthday") stays with the people who follow them, and on their profile.
+  const known = { catalogKey: { not: null } };
+  const near = livesNear(profile);
+  const posts =
+    shown === 'following'
+      ? await findPosts(profile.id, { userId: { in: [...following, profile.id] } })
+      : shown === 'near'
+        ? near && (await findPosts(profile.id, { user: near, ...known }))
+        : await findPosts(profile.id, { OR: [known, { userId: { in: [...following, profile.id] } }] });
 
   return (
-    <div className="page">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="title text-4xl">Your stack</h1>
-        <div className="flex gap-1 text-sm">
-          <Chip href={link(keepKind)} active={!byDate}>
-            Best
-          </Chip>
-          <Chip href={link({ ...keepKind, view: 'date' })} active={byDate}>
-            Latest
-          </Chip>
+    <div className="mx-auto max-w-[40rem] sm:border-x sm:border-line">
+      <h1 className="sr-only">Home</h1>
+      <Tabs
+        label="Whose posts"
+        tabs={[
+          { href: '/?tab=following', label: 'Following', active: shown === 'following' },
+          { href: '/?tab=near', label: 'Near you', active: shown === 'near' },
+          { href: '/?tab=everyone', label: 'Everyone', active: shown === 'everyone' },
+        ]}
+      />
+      <Link href="/log" className="flex min-h-18 items-center gap-3 border-b border-line px-4 py-3">
+        <Avatar person={profile} />
+        <span className="flex-1 text-xl text-mute">What did you do?</span>
+        <span className="btn btn-main min-h-11">Log it</span>
+      </Link>
+
+      {posts === null ? (
+        <div className="p-4">
+          <AreaPicker current={null} />
         </div>
-      </div>
-
-      {kinds.length > 1 && (
-        <nav aria-label="Filter by kind" className="-mx-4 mt-3 flex gap-1 overflow-x-auto px-4 py-1 text-sm">
-          <Chip href={link(keepView)} active={!category}>
-            Everything
-          </Chip>
-          {kinds.map((c) => (
-            <Chip key={c} href={link({ ...keepView, kind: c })} active={category === c}>
-              {c === 'OTHER' ? 'Other' : CATEGORY_LABEL[c]}
-            </Chip>
-          ))}
-        </nav>
+      ) : posts.length === 0 ? (
+        <div className="p-4">
+          <p className="text-lg">
+            {shown === 'following'
+              ? 'Nothing here yet. Log something, or follow people to see what they get up to.'
+              : shown === 'near'
+                ? `Nobody around ${profile.areaName} has logged anything yet.`
+                : 'Nobody has logged anything yet. Go first.'}
+          </p>
+          <Link href="/search" className="btn btn-quiet mt-4">
+            Find people
+          </Link>
+        </div>
+      ) : (
+        posts.map((post) => <Post key={post.id} post={post} />)
       )}
-
-      <div className="mt-4">
-        {byDate ? (
-          <StackList slabs={[...shown].sort((a, b) => b.experiencedAt.getTime() - a.experiencedAt.getTime())} />
-        ) : (
-          <>
-            {ranked.length > 0 && <StackList slabs={ranked} places={places} />}
-            {unranked.length > 0 && (
-              <section className="mt-8">
-                <h2 className="title mb-3 text-2xl">Not rated yet</h2>
-                <StackList slabs={unranked} />
-              </section>
-            )}
-          </>
-        )}
-      </div>
     </div>
-  );
-}
-
-function Chip({ href, active, children }: { href: string; active: boolean; children: ReactNode }) {
-  return (
-    <Link
-      href={href}
-      aria-current={active ? 'true' : undefined}
-      className={`flex min-h-11 shrink-0 items-center rounded-lg px-3 font-semibold ${active ? 'bg-ink text-ground' : 'text-mute'}`}
-    >
-      {children}
-    </Link>
   );
 }

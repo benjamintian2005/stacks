@@ -1,119 +1,240 @@
 // @vitest-environment node
+import { readdir, readFile } from 'node:fs/promises';
+import { PGlite } from '@electric-sql/pglite';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDb, setDb } from '@/lib/db';
 import { openLocalDb } from '@/lib/local-db';
-import { deleteExperience, logExperience, rateExperience, type LogExperienceInput } from '@/lib/actions/experiences';
+import { deleteExperience, logExperience, reactToExperience, type LogExperienceInput } from '@/lib/actions/experiences';
 import { placeExperience } from '@/lib/actions/matchups';
-import { searchOthers, searchOwn, searchPeople } from '@/lib/search';
+import { setArea } from '@/lib/actions/profile';
+import { livesNear, peopleNear } from '@/lib/people';
+import { findPosts } from '@/lib/posts';
+import type { Reaction } from '@/lib/ranking';
+import { popularThings, searchOwnWords, searchPeople } from '@/lib/search';
+import { averageOf, averages, completeThing, getThing, recordOf, searchThings } from '@/lib/things';
 
-// The real server actions and migrations against a real, in-memory Postgres. Only sign-in and Next's
-// navigation are stubbed.
+// The real server actions and migrations against a real, in-memory Postgres. Only sign-in, Next's
+// navigation and Wikipedia are stubbed.
 let userId = 'local-user';
 vi.mock('@/lib/auth', () => ({ requireUserId: async () => userId }));
 vi.mock('next/cache', () => ({ revalidatePath: () => {} }));
 vi.mock('next/navigation', () => ({ redirect: () => {} }));
+vi.mock('next/server', () => ({ after: () => {} }));
+
+const wikipedia = vi.fn();
+vi.stubGlobal('fetch', wikipedia);
 
 beforeAll(async () => {
   setDb(await openLocalDb('memory://'));
-  await getDb().profile.create({ data: { id: 'other-user', username: 'other' } });
+  await getDb().profile.createMany({ data: [{ id: 'other-user', username: 'other' }, { id: 'third-user', username: 'third' }] });
 }, 30_000);
 
 beforeEach(async () => {
   userId = 'local-user';
+  wikipedia.mockReset().mockRejectedValue(new Error('offline'));
   await getDb().experience.deleteMany();
+  await getDb().thing.deleteMany();
 });
 
-const entry = (title: string, rating: number | null): LogExperienceInput => ({
-  title,
-  rating,
-  category: 'OTHER',
-  catalogKey: null,
-  description: '',
-  location: '',
-  experiencedAt: '2026-06-13',
-  photoUrls: [],
+const entry = (title: string, reaction: Reaction, extra: Partial<LogExperienceInput> = {}): LogExperienceInput => ({
+  title, reaction, category: 'OTHER', thing: null, description: '', location: '', experiencedAt: '2026-06-13', photoUrls: [], ...extra,
 });
+const known = (key: string, title: string) => ({ thing: { key, title, detail: 'A thing', date: null } });
 
 const stack = async (user = userId) =>
-  (await getDb().experience.findMany({ where: { userId: user, rankOrder: { not: null } }, orderBy: { rankOrder: 'asc' } })).map((e) => e.title);
+  (await getDb().experience.findMany({ where: { userId: user, reaction: { not: null } }, orderBy: { rankOrder: 'asc' } })).map((e) => [e.title, e.score]);
+const order = async (user = userId) => (await stack(user)).map(([title]) => title);
 const idOf = async (title: string) => (await getDb().experience.findFirstOrThrow({ where: { title } })).id;
-const log = async (...items: [string, number | null][]) => {
-  for (const [title, rating] of items) await logExperience(entry(title, rating));
+const log = async (...items: [string, Reaction][]) => {
+  for (const [title, reaction] of items) await logExperience(entry(title, reaction));
+};
+const as = async (user: string, run: () => Promise<unknown>) => {
+  const before = userId;
+  userId = user;
+  await run();
+  userId = before;
 };
 
 describe('logging', () => {
-  it('puts each rated experience where its rating belongs and leaves unrated ones out', async () => {
-    await log(['Good', 7], ['Best', 10], ['Meh', 3], ['Later', null], ['Great', 9]);
-    expect(await stack()).toEqual(['Best', 'Great', 'Good', 'Meh']);
+  it('orders by reaction and scores by place', async () => {
+    await log(['Meh', 'FINE'], ['Awful', 'DISLIKED'], ['Great', 'LIKED']);
+    expect(await stack()).toEqual([['Great', 8.4], ['Meh', 5], ['Awful', 1.7]]);
   });
 
   it('refuses bad input', async () => {
-    expect(await logExperience(entry('  ', 5))).toEqual({ error: 'Say what you did first' });
-    expect((await logExperience(entry('Too good', 11))).error).toBeTruthy();
-    expect((await logExperience({ ...entry('No date', 5), experiencedAt: '' })).error).toBe('Pick a date');
+    expect(await logExperience(entry('  ', 'LIKED'))).toEqual({ error: 'Say what you did first' });
+    expect(await logExperience(entry('No opinion', 'MAYBE' as Reaction))).toEqual({ error: 'Did you like it?' });
+    expect((await logExperience(entry('No date', 'LIKED', { experiencedAt: '' }))).error).toBe('Pick a date');
     expect(await stack()).toEqual([]);
   });
 });
 
 describe('matchups', () => {
-  beforeEach(() => log(['A', 10], ['B', 8], ['C', 6], ['D', 4]));
-
-  it('places something between its new neighbours and keeps the answers', async () => {
-    const [a, b, d] = [await idOf('A'), await idOf('B'), await idOf('D')];
-    await placeExperience(d, { aboveId: a, belowId: b }, [{ winnerId: d, loserId: b }, { winnerId: a, loserId: d }]);
-    expect(await stack()).toEqual(['A', 'D', 'B', 'C']);
-    expect(await getDb().matchup.count()).toBe(2);
-    await placeExperience(d, { aboveId: await idOf('C'), belowId: null }, []);
-    expect(await stack()).toEqual(['A', 'B', 'C', 'D']);
+  beforeEach(async () => {
+    await log(['A', 'LIKED'], ['B', 'LIKED'], ['C', 'LIKED'], ['X', 'DISLIKED']);
+    const [a, b, c] = [await idOf('A'), await idOf('B'), await idOf('C')];
+    await placeExperience(a, { aboveId: null, belowId: b }, []);
+    await placeExperience(c, { aboveId: b, belowId: null }, []);
+    expect(await order()).toEqual(['A', 'B', 'C', 'X']);
   });
 
-  it('re-rating moves it, and deleting takes its matchups along', async () => {
-    await rateExperience(await idOf('D'), 9);
-    expect(await stack()).toEqual(['A', 'D', 'B', 'C']);
-    await placeExperience(await idOf('B'), { aboveId: await idOf('A'), belowId: await idOf('D') }, [
-      { winnerId: await idOf('B'), loserId: await idOf('D') },
-    ]);
-    expect(await stack()).toEqual(['A', 'B', 'D', 'C']);
-    await deleteExperience(await idOf('D'));
-    expect(await stack()).toEqual(['A', 'B', 'C']);
+  it('puts something between its new neighbours, says what it scored, and keeps the answers', async () => {
+    const [a, b, c] = [await idOf('A'), await idOf('B'), await idOf('C')];
+    const result = await placeExperience(c, { aboveId: null, belowId: a }, [{ winnerId: c, loserId: b }, { winnerId: c, loserId: a }]);
+    expect(result).toEqual({ score: 9.5, place: 1, total: 4 });
+    expect(await stack()).toEqual([['C', 9.5], ['A', 8.4], ['B', 7.3], ['X', 1.7]]);
+    expect(await getDb().matchup.count()).toBe(2);
+  });
+
+  it('can never lift something disliked over something liked', async () => {
+    await placeExperience(await idOf('X'), { aboveId: null, belowId: await idOf('A') }, []);
+    expect(await order()).toEqual(['A', 'B', 'C', 'X']);
+  });
+
+  it('changing your mind moves it, and deleting closes the gap', async () => {
+    await placeExperience(await idOf('A'), { aboveId: null, belowId: await idOf('B') }, [{ winnerId: await idOf('A'), loserId: await idOf('B') }]);
+    await reactToExperience(await idOf('A'), 'DISLIKED');
     expect(await getDb().matchup.count()).toBe(0);
+    expect((await order()).slice(0, 2)).toEqual(['B', 'C']);
+    expect((await stack())[0]).toEqual(['B', 9.2]);
+    await deleteExperience(await idOf('B'));
+    expect((await stack())[0]).toEqual(['C', 8.4]);
   });
 
   it("can't touch someone else's stack", async () => {
-    const [a, d] = [await idOf('A'), await idOf('D')];
-    userId = 'other-user';
-    await placeExperience(d, { aboveId: null, belowId: a }, []);
-    expect(await rateExperience(d, 10)).toEqual({ error: "That experience doesn't exist any more" });
-    await deleteExperience(d);
-    expect(await stack('local-user')).toEqual(['A', 'B', 'C', 'D']);
+    const [a, c] = [await idOf('A'), await idOf('C')];
+    await as('other-user', async () => {
+      expect(await placeExperience(c, { aboveId: null, belowId: a }, [])).toBeNull();
+      expect(await reactToExperience(c, 'FINE')).toEqual({ error: "That experience doesn't exist any more" });
+      await deleteExperience(c);
+    });
+    expect(await order()).toEqual(['A', 'B', 'C', 'X']);
   });
 });
 
-describe('search', () => {
+describe('known things', () => {
+  const peak = known('wikipedia:5', 'Mission Peak');
   beforeEach(async () => {
-    await log(['Starship Troopers', 7], ["Dan's rooftop birthday", 9]);
-    userId = 'other-user';
-    await logExperience({ ...entry('It Takes Two', 8), category: 'GAMES', catalogKey: 'wikipedia:1' });
-    await log(['Secret takes two', 5]);
-    userId = 'local-user';
+    await logExperience(entry('Mission Peak', 'LIKED', peak)); // 8.4
+    await as('other-user', () => logExperience(entry('Mission Peak', 'DISLIKED', peak))); // 1.7
+    await as('third-user', async () => {
+      await logExperience(entry('Mission Peak', 'FINE', peak));
+      await logExperience(entry('Mission Peak', 'FINE', peak)); // twice, still one person: 5.0
+      await logExperience(entry("Dan's rooftop birthday", 'LIKED'));
+    });
   });
 
-  it('finds your own entries despite typos, with their rank', async () => {
-    const { slabs, places } = await searchOwn('local-user', 'starship tropers');
-    expect(slabs.map((slab) => slab.title)).toEqual(['Starship Troopers']);
-    expect(places.get(slabs[0].id)).toBe(2);
-    expect((await searchOwn('local-user', 'knicks')).slabs).toEqual([]);
+  it('average one score per person, for everyone or just some people', async () => {
+    expect(await averageOf('wikipedia:5')).toEqual({ people: 3, score: 5 });
+    expect(await averageOf('wikipedia:5', ['local-user', 'other-user'])).toEqual({ people: 2, score: 5.1 });
+    expect(await averageOf('wikipedia:5', [])).toBeNull();
+    expect(await averageOf('wikipedia:6')).toBeNull();
+    expect((await averages(['wikipedia:5', 'wikipedia:6'])).get('wikipedia:5')).toEqual({ people: 3, score: 5 });
   });
 
-  it("shows known things others logged, but never their own wording", async () => {
-    const { slabs, authors } = await searchOthers('local-user', 'takes two');
-    expect(slabs.map((slab) => slab.title)).toEqual(['It Takes Two']);
-    expect(authors.get(slabs[0].id)).toBe('other');
-    expect((await searchOthers('other-user', 'birthday')).slabs).toEqual([]);
+  it('count every night of a tour towards the tour, but not towards a lookalike key', async () => {
+    await logExperience(entry('Eras Tour', 'LIKED', known('wikipedia:7:2024-10-26', 'Eras Tour')));
+    await as('other-user', () => logExperience(entry('Eras Tour', 'LIKED', known('wikipedia:7:2024-10-27', 'Eras Tour'))));
+    await logExperience(entry('Else', 'LIKED', known('wikipedia:71', 'Else')));
+    expect((await averageOf('wikipedia:7'))?.people).toBe(2);
+    expect((await averageOf('wikipedia:7:2024-10-26'))?.people).toBe(1);
+  });
+
+  it('keep track of reactions and matchups', async () => {
+    await log(['Walk', 'LIKED']);
+    const [mine, walk] = [(await getDb().experience.findFirstOrThrow({ where: { userId, catalogKey: 'wikipedia:5' } })).id, await idOf('Walk')];
+    await placeExperience(mine, { aboveId: null, belowId: walk }, [{ winnerId: mine, loserId: walk }]);
+    expect(await recordOf('wikipedia:5')).toEqual({ reactions: { LIKED: 1, FINE: 2, DISLIKED: 1 }, won: 1, lost: 0 });
+  });
+
+  it('can be found by anyone, typos included, but private wording cannot', async () => {
+    expect((await searchThings('mision peak')).map(({ thing }) => thing.title)).toEqual(['Mission Peak']);
+    expect((await searchThings('went hiking mission peak yesterday'))[0]).toMatchObject({ score: 1 });
+    expect(await searchThings('rooftop birthday')).toEqual([]);
+    expect((await popularThings()).map((thing) => thing.key)).toEqual(['wikipedia:5']);
+    expect((await searchOwnWords('third-user', 'rooftop')).map((e) => e.title)).toEqual(["Dan's rooftop birthday"]);
+    expect(await searchOwnWords('local-user', 'rooftop')).toEqual([]);
+  });
+
+  it("take Wikipedia's name over whatever the browser sent, and survive Wikipedia being down", async () => {
+    await completeThing('wikipedia:5');
+    expect((await getThing('wikipedia:5', null))?.title).toBe('Mission Peak');
+    wikipedia.mockResolvedValue(
+      Response.json({ query: { pages: [{ pageid: 5, title: 'Mission Peak', description: 'Mountain in Alameda County, California', extract: 'A peak.', thumbnail: { source: 'https://upload.wikimedia.org/x.jpg' } }] } }),
+    );
+    await getDb().thing.update({ where: { key: 'wikipedia:5' }, data: { title: 'Something rude' } });
+    expect(await getThing('wikipedia:5', null)).toMatchObject({ title: 'Mission Peak', category: 'OUTDOORS', about: 'A peak.', imageUrl: 'https://upload.wikimedia.org/x.jpg' });
+    expect(wikipedia).toHaveBeenCalledTimes(3);
+    await getThing('wikipedia:5', null);
+    expect(wikipedia).toHaveBeenCalledTimes(3);
+  });
+
+  it('have a page before anyone logs them, but only if something says what they are', async () => {
+    const link = { key: 'game:nba:1', title: 'Knicks vs Celtics', detail: 'May 12', category: 'SPORTS' as const, source: 'games' as const, score: 1 };
+    expect(await getThing('game:nba:1', link)).toMatchObject({ title: 'Knicks vs Celtics' });
+    expect(await getThing('game:nba:2', link)).toBeNull();
+    expect(await getDb().thing.count()).toBe(1);
+  });
+});
+
+describe('people nearby', () => {
+  it('are found by city, and only if they chose one', async () => {
+    await setArea({ name: 'Fremont, California', lat: 37.5483, lng: -121.9886 });
+    await as('other-user', () => setArea({ name: 'Oakland, California', lat: 37.8044, lng: -122.2712 }));
+    const me = await getDb().profile.findUniqueOrThrow({ where: { id: userId } });
+    expect(me).toMatchObject({ areaName: 'Fremont, California', areaLat: 37.5, areaLng: -122 });
+    expect((await peopleNear(me))?.sort()).toEqual(['local-user', 'other-user']);
+    await as('other-user', () => setArea({ name: 'Los Angeles', lat: 34.05, lng: -118.24 }));
+    expect(await peopleNear(me)).toEqual(['local-user']);
+    expect(livesNear({ areaLat: null, areaLng: null })).toBeNull();
+    await as('other-user', () => setArea(null));
+    expect((await setArea({ name: 'Nowhere', lat: 200, lng: 0 })).error).toBeTruthy();
+  });
+});
+
+describe('feed and people', () => {
+  it('lists newest first with the picture of the thing', async () => {
+    await logExperience(entry('Peak', 'LIKED', { ...known('wikipedia:5', 'Peak'), description: 'Windy!' }));
+    await getDb().thing.update({ where: { key: 'wikipedia:5' }, data: { imageUrl: 'https://upload.wikimedia.org/x.jpg' } });
+    await as('other-user', () => log(['Nap', 'LIKED']));
+    const posts = await findPosts(userId, { userId: { in: ['local-user', 'other-user'] } });
+    expect(posts.map((p) => [p.user.username, p.title, p.description, p.pictureUrl])).toEqual([
+      ['other', 'Nap', null, null],
+      ['me', 'Peak', 'Windy!', 'https://upload.wikimedia.org/x.jpg'],
+    ]);
   });
 
   it('finds people by part of their name, but not yourself', async () => {
-    expect(await searchPeople('local-user', '@OTH')).toMatchObject([{ username: 'other', logged: 2, isFollowed: false }]);
+    expect(await searchPeople('local-user', '@OTH')).toMatchObject([{ username: 'other', isFollowed: false }]);
     expect(await searchPeople('local-user', 'me')).toEqual([]);
   });
+});
+
+describe('the reactions migration', () => {
+  it('turns old ratings into reactions, in order and scored, without losing anything', async () => {
+    const pg = await PGlite.create('memory://');
+    const names = (await readdir('prisma/migrations')).filter((name) => /^\d/.test(name)).sort();
+    const at = names.findIndex((name) => name.endsWith('reactions_and_things'));
+    const run = async (name: string) => pg.exec(await readFile(`prisma/migrations/${name}/migration.sql`, 'utf8'));
+    for (const name of names.slice(0, at)) await run(name);
+    await pg.exec(`
+      INSERT INTO "Profile" ("id", "username", "updatedAt") VALUES ('u', 'u', now());
+      INSERT INTO "Experience" ("id", "userId", "title", "experiencedAt", "category", "catalogKey", "rating", "rankOrder") VALUES
+        ('1', 'u', 'Film', now(), 'STAGE', 'wikipedia:1', 7, 0),
+        ('2', 'u', 'Game', now(), 'SPORTS', NULL, 3, 1),
+        ('3', 'u', 'Singer', now(), 'MUSIC', 'wikipedia:3', 8, 2),
+        ('4', 'u', 'Unrated', now(), 'OTHER', NULL, NULL, NULL);`);
+    await run(names[at]);
+    const { rows } = await pg.query('SELECT "title", "reaction", "rankOrder", "score", "rating" FROM "Experience" ORDER BY "rankOrder" NULLS LAST');
+    expect(rows).toEqual([
+      { title: 'Film', reaction: 'LIKED', rankOrder: 0, score: 9.2, rating: 7 },
+      { title: 'Singer', reaction: 'LIKED', rankOrder: 1, score: 7.5, rating: 8 },
+      { title: 'Game', reaction: 'DISLIKED', rankOrder: 2, score: 1.7, rating: 3 },
+      { title: 'Unrated', reaction: null, rankOrder: null, score: null, rating: null },
+    ]);
+    expect((await pg.query('SELECT "key", "title" FROM "Thing" ORDER BY "key"')).rows).toEqual([
+      { key: 'wikipedia:1', title: 'Film' }, { key: 'wikipedia:3', title: 'Singer' },
+    ]);
+    await pg.close();
+  }, 30_000);
 });

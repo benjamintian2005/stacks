@@ -1,11 +1,12 @@
 import { CATEGORY_LABEL } from './categories';
 import { getDb } from './db';
-import { bestFirst, slabSelect, type Slab } from './stack';
-import { normalize, scoreText, words } from './suggest/text';
+import { bestFirst, entrySelect, type Entry } from './stack';
+import { normalize, scoreText } from './suggest/text';
+import type { Thing } from './things';
 
 const FITS = 0.55;
 
-export type Person = { id: string; username: string; displayName: string | null; logged: number; isFollowed: boolean };
+export type Person = { id: string; username: string; displayName: string | null; avatarUrl: string | null; logged: number; isFollowed: boolean };
 
 /** People by username or name. Without a query, the newest ones. */
 export async function searchPeople(userId: string, query: string): Promise<Person[]> {
@@ -24,6 +25,7 @@ export async function searchPeople(userId: string, query: string): Promise<Perso
       id: true,
       username: true,
       displayName: true,
+      avatarUrl: true,
       _count: { select: { experiences: true } },
       followers: { where: { followerId: userId }, select: { followerId: true } },
     },
@@ -33,40 +35,30 @@ export async function searchPeople(userId: string, query: string): Promise<Perso
   return people.map(({ _count, followers, ...person }) => ({ ...person, logged: _count.experiences, isFollowed: followers.length > 0 }));
 }
 
-/** Your own entries, forgiving typos, with their place in your stack. */
-export async function searchOwn(userId: string, query: string): Promise<{ slabs: Slab[]; places: Map<string, number> }> {
-  const all = await getDb().experience.findMany({ where: { userId }, select: slabSelect, orderBy: bestFirst });
-  const places = new Map(all.filter((slab) => slab.rankOrder !== null).map((slab, i) => [slab.id, i + 1]));
+/**
+ * Your own entries that have no page of their own, because you described them yourself. Forgives typos.
+ * Other people's own words are never searched: "Dan's birthday" stays on Dan's friend's profile.
+ */
+export async function searchOwnWords(userId: string, query: string): Promise<Entry[]> {
+  const all = await getDb().experience.findMany({ where: { userId, catalogKey: null }, select: entrySelect, orderBy: bestFirst });
   const wanted = normalize(query);
-  const slabs = all
-    .map((slab) => {
-      const about = `${slab.location ?? ''} ${CATEGORY_LABEL[slab.category]}`;
-      const contains = wanted !== '' && normalize(`${slab.title} ${about}`).includes(wanted);
-      return { slab, score: Math.max(contains ? FITS : 0, scoreText(query, slab.title, about)) };
+  return all
+    .map((entry) => {
+      const about = `${entry.location ?? ''} ${CATEGORY_LABEL[entry.category]}`;
+      const contains = wanted !== '' && normalize(`${entry.title} ${about}`).includes(wanted);
+      return { entry, score: Math.max(contains ? FITS : 0, scoreText(query, entry.title, about)) };
     })
     .filter(({ score }) => score >= FITS)
     .sort((a, b) => b.score - a.score)
     .slice(0, 20)
-    .map(({ slab }) => slab);
-  return { slabs, places };
+    .map(({ entry }) => entry);
 }
 
-/**
- * What other people logged. Only things with a known name, such as a film or a match: words someone
- * wrote themselves ("Dan's birthday") stay on their own profile.
- */
-export async function searchOthers(userId: string, query: string): Promise<{ slabs: Slab[]; authors: Map<string, string> }> {
-  const wanted = words(query);
-  if (wanted.length === 0) return { slabs: [], authors: new Map() };
-  const found = await getDb().experience.findMany({
-    where: {
-      userId: { not: userId },
-      catalogKey: { not: null },
-      AND: wanted.map((word) => ({ title: { contains: word, mode: 'insensitive' as const } })),
-    },
-    select: { ...slabSelect, user: { select: { username: true } } },
-    orderBy: { createdAt: 'desc' },
-    take: 20,
-  });
-  return { slabs: found, authors: new Map(found.map((slab) => [slab.id, slab.user.username])) };
+/** What most people logged, for the search page before anything is typed. */
+export async function popularThings(limit = 10): Promise<Thing[]> {
+  const top = await getDb().$queryRaw<{ key: string }[]>`
+    SELECT "catalogKey" AS key FROM "Experience" WHERE "catalogKey" IS NOT NULL
+    GROUP BY "catalogKey" ORDER BY count(DISTINCT "userId") DESC, max("createdAt") DESC LIMIT ${limit}`;
+  const things = await getDb().thing.findMany({ where: { key: { in: top.map(({ key }) => key) } } });
+  return top.flatMap(({ key }) => things.find((thing) => thing.key === key) ?? []);
 }

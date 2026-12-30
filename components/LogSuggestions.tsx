@@ -4,21 +4,20 @@ import Link from 'next/link';
 import SearchMapButton from '@/components/SearchMapButton';
 import { suggestionClass, suggestionId, SuggestionText } from '@/components/SuggestionList';
 import { useSuggestions } from '@/components/useSuggestions';
-import { logHref } from '@/lib/suggest/link';
+import { logHref, thingHref } from '@/lib/suggest/link';
 
-/** Known things that match a search, one tap away from being logged. */
-export default function LogSuggestions({ query }: { query: string }) {
-  const { suggestions, status, searchMap } = useSuggestions(query);
-  // Entries you already have are listed in their own section.
-  const things = suggestions.filter((suggestion) => suggestion.source !== 'yours');
+/** Known things that match a search but that nobody has rated yet, so they aren't in the list above. */
+export default function LogSuggestions({ query, areaName, listed }: { query: string; areaName: string | null; /** Keys already on the page. */ listed: string[] }) {
+  const { suggestions, status, searchMap } = useSuggestions(query, areaName);
+  const things = suggestions.filter((suggestion) => suggestion.source !== 'yours' && !listed.includes(suggestion.key ?? ''));
 
   return (
     <section className="mt-8">
-      <h2 className="title mb-3 text-2xl">Log it</h2>
-      <ul className="space-y-0.5 overflow-hidden rounded-lg">
+      <h2 className="title mb-1 text-2xl">Not rated yet</h2>
+      <ul>
         {things.map((suggestion) => (
           <li key={suggestionId(suggestion)}>
-            <Link href={logHref(suggestion)} className={`${suggestionClass(suggestion)} focus-visible:-outline-offset-4 focus-visible:outline-slab`}>
+            <Link href={suggestion.key && !suggestion.vague ? thingHref(suggestion.key, suggestion) : logHref(suggestion)} className={suggestionClass}>
               <SuggestionText suggestion={suggestion} />
             </Link>
           </li>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { searchHistory } from '@/lib/suggest/history';
 import { placeToExperience } from '@/lib/suggest/places';
-import { autocorrection, mergeSuggestions } from '@/lib/suggest/rank';
+import { autocorrection, favourNearby, mergeSuggestions } from '@/lib/suggest/rank';
 import { guessCategory, scoreText, wordMatch } from '@/lib/suggest/text';
 import type { Suggestion } from '@/lib/suggest/types';
 import { parseQuery } from '@/lib/suggest/query';
@@ -232,5 +232,28 @@ describe('merging', () => {
   it('recognises something you logged before', () => {
     const past = [{ title: "Sunday run club at Dan's", category: 'SPORTS' as const, catalogKey: null, location: null }];
     expect(searchHistory('run club', past)[0]).toMatchObject({ title: past[0].title, source: 'yours' });
+  });
+});
+
+describe('namesakes', () => {
+  const peaks = scorePages('hiking mission peak', [
+    { id: 1, title: 'Mission Peak (Washington)', description: 'Mountain in the U.S. state of Washington' },
+    { id: 2, title: 'Mission Peak', description: 'Public park in California, United States' },
+  ]);
+
+  it('are both kept, and never guessed between', () => {
+    const found = mergeSuggestions(peaks);
+    expect(found).toHaveLength(2);
+    expect(autocorrection(found)).toBeNull();
+  });
+
+  it('are settled by where you live', () => {
+    expect(autocorrection(mergeSuggestions(favourNearby(peaks, 'Fremont, California')))?.key).toBe('wikipedia:2');
+    expect(autocorrection(mergeSuggestions(favourNearby(peaks, 'Seattle, Washington')))?.key).toBe('wikipedia:1');
+  });
+
+  it('are settled by what people here logged before', () => {
+    const others: Suggestion = { ...peaks[1], source: 'others', score: 1.05 };
+    expect(autocorrection(mergeSuggestions([...peaks, others]))?.key).toBe('wikipedia:2');
   });
 });

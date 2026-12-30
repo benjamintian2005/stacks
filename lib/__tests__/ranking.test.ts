@@ -1,31 +1,48 @@
 import { describe, expect, it } from 'vitest';
-import { answerPlacement, moveTo, opponentIndex, slotForRating, startPlacement } from '@/lib/ranking';
+import { answerPlacement, arrange, opponentIndex, scoreAt, startPlacement, type Reaction } from '@/lib/ranking';
+import { insertInMiddle } from '@/lib/stack';
 
-describe('slotForRating', () => {
-  it('lands between higher and lower ratings', () => {
-    expect(slotForRating([], 7)).toBe(0);
-    expect(slotForRating([10, 9, 6, 3], 8)).toBe(2);
-    expect(slotForRating([10, 9], 1)).toBe(2);
-    expect(slotForRating([5, 4], 10)).toBe(0);
+describe('scores', () => {
+  it('start in the middle and spread out as there is more to compare with', () => {
+    expect(scoreAt('LIKED', 0, 1)).toBe(8.4);
+    expect([0, 1].map((i) => scoreAt('LIKED', i, 2))).toEqual([9.2, 7.5]);
+    expect(scoreAt('LIKED', 0, 40)).toBe(10);
+    expect(scoreAt('DISLIKED', 39, 40)).toBe(0);
   });
 
-  it('starts in the middle of a run of equal ratings', () => {
-    expect(slotForRating([9, 8, 8, 8, 8, 5], 8)).toBe(3);
+  it('never let something fine reach something liked, whatever the numbers', () => {
+    for (const count of [1, 2, 7, 60, 500]) {
+      expect(scoreAt('LIKED', count - 1, count)).toBeGreaterThan(scoreAt('FINE', 0, count));
+      expect(scoreAt('FINE', count - 1, count)).toBeGreaterThan(scoreAt('DISLIKED', 0, count));
+    }
   });
+});
 
-  it('copes with a list that matchups have put out of rating order', () => {
-    expect(slotForRating([10, 6, 9, 9, 4], 8)).toBe(4);
+describe('arrange', () => {
+  it('sorts by reaction and leaves the order within each alone', () => {
+    const items: { id: string; reaction: Reaction }[] = [
+      { id: 'bad', reaction: 'DISLIKED' }, { id: 'good', reaction: 'LIKED' }, { id: 'ok', reaction: 'FINE' }, { id: 'also good', reaction: 'LIKED' },
+    ];
+    expect(arrange(items).map(({ id, score }) => [id, score])).toEqual([['good', 9.2], ['also good', 7.5], ['ok', 5], ['bad', 1.7]]);
   });
+});
 
-  it('ignores missing ratings', () => {
-    expect(slotForRating([null, null], 5)).toBe(1);
+describe('insertInMiddle', () => {
+  const stack = [
+    { id: 'a', reaction: 'LIKED' as const }, { id: 'b', reaction: 'LIKED' as const }, { id: 'c', reaction: 'DISLIKED' as const },
+  ];
+  it('goes between things with the same reaction', () => {
+    expect(arrange(insertInMiddle(stack, { id: 'x', reaction: 'LIKED' })).map((i) => i.id)).toEqual(['a', 'x', 'b', 'c']);
+    expect(arrange(insertInMiddle(stack, { id: 'x', reaction: 'FINE' })).map((i) => i.id)).toEqual(['a', 'b', 'x', 'c']);
+    expect(arrange(insertInMiddle(stack, { id: 'b', reaction: 'DISLIKED' })).map((i) => i.id)).toEqual(['a', 'b', 'c']);
+    expect(insertInMiddle([], { id: 'x', reaction: 'FINE' })).toEqual([{ id: 'x', reaction: 'FINE' }]);
   });
 });
 
 describe('placement', () => {
   /** Plays out a placement where the new item truly belongs at `target`. */
-  function place(count: number, start: number, target: number) {
-    let placement = startPlacement(count, start);
+  function place(rivals: number, target: number) {
+    let placement = startPlacement(rivals);
     let questions = 0;
     for (let index = opponentIndex(placement); index !== null; index = opponentIndex(placement)) {
       placement = answerPlacement(placement, target <= index);
@@ -34,23 +51,13 @@ describe('placement', () => {
     return { slot: placement.lo, questions };
   }
 
-  it('finds every slot near the first guess in at most four questions', () => {
-    for (let target = 13; target <= 27; target += 1) {
-      const { slot, questions } = place(100, 20, target);
-      expect(slot).toBe(target);
-      expect(questions).toBeLessThanOrEqual(4);
+  it('finds every slot, in few questions', () => {
+    for (const [rivals, most] of [[0, 0], [1, 1], [7, 3], [31, 5], [100, 7]]) {
+      for (let target = 0; target <= rivals; target += 1) {
+        const { slot, questions } = place(rivals, target);
+        expect(slot).toBe(target);
+        expect(questions).toBeLessThanOrEqual(most);
+      }
     }
-  });
-
-  it('handles the ends and tiny lists', () => {
-    expect(place(0, 0, 0)).toEqual({ slot: 0, questions: 0 });
-    expect(place(1, 0, 1)).toEqual({ slot: 1, questions: 1 });
-    expect(place(5, 5, 0).slot).toBe(0);
-  });
-});
-
-describe('moveTo', () => {
-  it('counts slots without the moved item', () => {
-    expect(moveTo(['a', 'b', 'c'], 'a', 2)).toEqual(['b', 'c', 'a']);
   });
 });

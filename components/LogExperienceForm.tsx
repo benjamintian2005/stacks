@@ -4,13 +4,14 @@ import { useEffect, useId, useState } from 'react';
 import Image from 'next/image';
 import { upload } from '@vercel/blob/client';
 import { Loader2, X } from 'lucide-react';
-import RatingPicker from '@/components/RatingPicker';
+import ReactionPicker from '@/components/ReactionPicker';
 import SearchMapButton from '@/components/SearchMapButton';
 import { suggestionClass, suggestionId, SuggestionText } from '@/components/SuggestionList';
 import { useSuggestions } from '@/components/useSuggestions';
 import { logExperience } from '@/lib/actions/experiences';
 import { CATEGORIES, CATEGORY_COLOR, CATEGORY_LABEL, type Category } from '@/lib/categories';
-import { today } from '@/lib/dates';
+import { formatDay, today } from '@/lib/dates';
+import type { Reaction } from '@/lib/ranking';
 import { autocorrection } from '@/lib/suggest/rank';
 import { guessCategory } from '@/lib/suggest/text';
 import type { Suggestion } from '@/lib/suggest/types';
@@ -33,7 +34,15 @@ async function uploadPhoto(file: File): Promise<string> {
   return result.url;
 }
 
-export default function LogExperienceForm({ initialText = '', initial = null }: { initialText?: string; initial?: Suggestion | null }) {
+export default function LogExperienceForm({
+  areaName,
+  initialText = '',
+  initial = null,
+}: {
+  areaName: string | null;
+  initialText?: string;
+  initial?: Suggestion | null;
+}) {
   const listId = useId();
   const [text, setText] = useState(initial?.title ?? initialText);
   const [choice, setChoice] = useState<Choice | null>(initial && { suggestion: initial, title: initial.title, corrected: false });
@@ -45,13 +54,13 @@ export default function LogExperienceForm({ initialText = '', initial = null }: 
   const [experiencedAt, setExperiencedAt] = useState(initial?.date ?? '');
   /** Once the date is set by hand, nothing overrides it. */
   const [dateIsMine, setDateIsMine] = useState(false);
-  const [rating, setRating] = useState<number | null>(null);
+  const [reaction, setReaction] = useState<Reaction | null>(null);
   const [description, setDescription] = useState('');
   const [photos, setPhotos] = useState<PendingPhoto[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const { suggestions, current, status, searchMap } = useSuggestions(text, choice === null);
+  const { suggestions, current, status, searchMap } = useSuggestions(text, areaName, choice === null);
   const best = current ? autocorrection(suggestions) : null;
   /** Several games or concerts fit, and only the date or place tells them apart. */
   const nights = suggestions.filter((s) => s.date).length;
@@ -133,13 +142,19 @@ export default function LogExperienceForm({ initialText = '', initial = null }: 
       return;
     }
 
+    if (!reaction) {
+      setFormError('Did you like it?');
+      return;
+    }
+
     setIsSubmitting(true);
+    const known = choice?.suggestion?.key ? choice.suggestion : null;
     try {
       const result = await logExperience({
         title,
         category: choice ? category : guessCategory(title),
-        catalogKey: choice?.suggestion?.key ?? null,
-        rating,
+        thing: known && { key: known.key!, title: known.title, detail: known.source === 'yours' ? '' : known.detail.slice(0, 300), date: known.date ?? null },
+        reaction,
         description,
         location,
         experiencedAt,
@@ -208,7 +223,7 @@ export default function LogExperienceForm({ initialText = '', initial = null }: 
             className="field min-h-14 text-lg font-semibold"
           />
 
-          <ul id={listId} role="listbox" aria-label="Did you mean" className="mt-2 space-y-0.5 overflow-hidden rounded-lg">
+          <ul id={listId} role="listbox" aria-label="Did you mean" className="mt-1">
             {suggestions.map((s, i) => (
               <li
                 key={suggestionId(s)}
@@ -216,7 +231,7 @@ export default function LogExperienceForm({ initialText = '', initial = null }: 
                 role="option"
                 aria-selected={highlighted === i}
                 onClick={() => pick(s, false)}
-                className={`${suggestionClass(s)} ${highlighted === i ? 'outline-3 -outline-offset-4 outline-slab' : ''}`}
+                className={`${suggestionClass} ${highlighted === i ? 'outline-3 -outline-offset-3 outline-ink' : ''}`}
               >
                 <SuggestionText suggestion={s} />
               </li>
@@ -227,7 +242,7 @@ export default function LogExperienceForm({ initialText = '', initial = null }: 
                 role="option"
                 aria-selected={highlighted === suggestions.length}
                 onClick={keepOwnWords}
-                className={`flex min-h-12 cursor-pointer items-center px-4 font-semibold ${
+                className={`flex min-h-12 cursor-pointer items-center px-1 font-semibold ${
                   highlighted === suggestions.length ? 'outline-3 -outline-offset-4 outline-ink' : ''
                 }`}
               >
@@ -245,117 +260,128 @@ export default function LogExperienceForm({ initialText = '', initial = null }: 
         </div>
       )}
 
-      <RatingPicker
-        value={rating}
-        onChange={(n) => {
-          setRating(n);
+      <ReactionPicker
+        value={reaction}
+        onChange={(next) => {
+          setReaction(next);
           setMovedOn(true);
         }}
       />
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="min-w-0">
-          <label htmlFor="experiencedAt" className="mb-1 block font-bold">
-            When
-          </label>
-          <input
-            id="experiencedAt"
-            type="date"
-            value={experiencedAt}
-            onChange={(e) => {
-              setExperiencedAt(e.target.value);
-              setDateIsMine(true);
-            }}
-            className="field appearance-none"
-          />
-        </div>
-        <div className="min-w-0">
-          <label htmlFor="kind" className="mb-1 block font-bold">
-            Kind
-          </label>
-          <select
-            id="kind"
-            value={choice ? category : guessCategory(text)}
-            onChange={(e) => {
-              if (!choice) keepOwnWords();
-              setCategory(e.target.value as Category);
-            }}
-            className="field"
-          >
-            {CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {CATEGORY_LABEL[c]}
-              </option>
+      <div>
+        <label htmlFor="description" className="mb-1 block font-bold">
+          Say something about it <span className="font-normal text-mute">(optional)</span>
+        </label>
+        <textarea
+          id="description"
+          rows={3}
+          maxLength={5000}
+          value={description}
+          onFocus={() => setMovedOn(true)}
+          onChange={(e) => setDescription(e.target.value)}
+          className="field text-lg"
+        />
+      </div>
+
+      <div>
+        <label htmlFor="photos" className="mb-1 block font-bold">
+          Photos <span className="font-normal text-mute">(optional)</span>
+        </label>
+        <input
+          id="photos"
+          type="file"
+          accept="image/*"
+          multiple
+          onChange={(e) => {
+            handleFiles(e.target.files);
+            e.target.value = '';
+          }}
+          className="block w-full text-sm file:mr-3 file:min-h-12 file:rounded-lg file:border-0 file:bg-ink file:px-4 file:font-bold file:text-ground"
+        />
+        {photos.length > 0 && (
+          <ul className="mt-3 grid grid-cols-3 gap-2">
+            {photos.map((photo) => (
+              <li key={photo.key} className="relative aspect-square overflow-hidden rounded-lg bg-line">
+                <Image src={photo.previewUrl} alt="" fill sizes="150px" className="object-cover" unoptimized />
+                {!photo.uploadedUrl && (
+                  <span className="absolute inset-0 flex items-center justify-center bg-black/60 p-2 text-center text-sm font-semibold text-white">
+                    {photo.error ?? <Loader2 className="h-6 w-6 animate-spin" aria-label="Uploading" />}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  aria-label="Remove photo"
+                  onClick={() => setPhotos((prev) => prev.filter((p) => p.key !== photo.key))}
+                  className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center text-white"
+                >
+                  <span className="rounded-full bg-black/70 p-1.5">
+                    <X className="h-4 w-4" aria-hidden />
+                  </span>
+                </button>
+              </li>
             ))}
-          </select>
-        </div>
-        <div className="col-span-2">
-          <label htmlFor="location" className="mb-1 block font-bold">
-            Where <span className="font-normal text-mute">(optional)</span>
-          </label>
-          <input
-            id="location"
-            value={location}
-            maxLength={200}
-            onChange={(e) => setLocation(e.target.value)}
-            className="field"
-          />
-        </div>
+          </ul>
+        )}
       </div>
 
       <details>
-        <summary className="flex min-h-12 items-center font-bold underline underline-offset-4">Add photos or a note</summary>
-        <div className="mt-2 space-y-4">
-          <div>
-            <label htmlFor="photos" className="mb-1 block font-bold">
-              Photos
+        <summary className="flex min-h-12 items-center gap-2">
+          <span className="min-w-0 flex-1 truncate text-mute">
+            {[
+              experiencedAt === today() ? 'Today' : experiencedAt && formatDay(new Date(`${experiencedAt}T00:00:00Z`)),
+              CATEGORY_LABEL[choice ? category : guessCategory(text)],
+              location,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+          <span className="font-bold underline underline-offset-4">Change</span>
+        </summary>
+        <div className="mt-2 grid grid-cols-2 gap-3">
+          <div className="min-w-0">
+            <label htmlFor="experiencedAt" className="mb-1 block font-bold">
+              When
             </label>
             <input
-              id="photos"
-              type="file"
-              accept="image/*"
-              multiple
+              id="experiencedAt"
+              type="date"
+              value={experiencedAt}
               onChange={(e) => {
-                handleFiles(e.target.files);
-                e.target.value = '';
+                setExperiencedAt(e.target.value);
+                setDateIsMine(true);
               }}
-              className="block w-full text-sm file:mr-3 file:min-h-12 file:rounded-lg file:border-0 file:bg-ink file:px-4 file:font-bold file:text-ground"
+              className="field appearance-none"
             />
-            {photos.length > 0 && (
-              <ul className="mt-3 grid grid-cols-3 gap-2">
-                {photos.map((photo) => (
-                  <li key={photo.key} className="relative aspect-square overflow-hidden rounded-lg bg-line">
-                    <Image src={photo.previewUrl} alt="" fill sizes="150px" className="object-cover" unoptimized />
-                    {!photo.uploadedUrl && (
-                      <span className="absolute inset-0 flex items-center justify-center bg-black/60 p-2 text-center text-sm font-semibold text-white">
-                        {photo.error ?? <Loader2 className="h-6 w-6 animate-spin" aria-label="Uploading" />}
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      aria-label="Remove photo"
-                      onClick={() => setPhotos((prev) => prev.filter((p) => p.key !== photo.key))}
-                      className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center text-white"
-                    >
-                      <span className="rounded-full bg-black/70 p-1.5">
-                        <X className="h-4 w-4" aria-hidden />
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
           </div>
-          <div>
-            <label htmlFor="description" className="mb-1 block font-bold">
-              Note
+          <div className="min-w-0">
+            <label htmlFor="kind" className="mb-1 block font-bold">
+              Kind
             </label>
-            <textarea
-              id="description"
-              rows={4}
-              maxLength={5000}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
+            <select
+              id="kind"
+              value={choice ? category : guessCategory(text)}
+              onChange={(e) => {
+                if (!choice) keepOwnWords();
+                setCategory(e.target.value as Category);
+              }}
+              className="field"
+            >
+              {CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {CATEGORY_LABEL[c]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="col-span-2">
+            <label htmlFor="location" className="mb-1 block font-bold">
+              Where <span className="font-normal text-mute">(optional)</span>
+            </label>
+            <input
+              id="location"
+              value={location}
+              maxLength={200}
+              onChange={(e) => setLocation(e.target.value)}
               className="field"
             />
           </div>

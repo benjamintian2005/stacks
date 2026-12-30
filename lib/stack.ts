@@ -1,37 +1,53 @@
 import type { Prisma } from './generated/prisma';
+import { arrange, type Reaction } from './ranking';
 
 type Tx = Prisma.TransactionClient;
+export type Ranked = { id: string; reaction: Reaction };
 
-/** What a slab needs to draw itself. */
-export const slabSelect = {
+/** What a row in someone's ranking needs. */
+export const entrySelect = {
   id: true,
   title: true,
   category: true,
-  rating: true,
+  catalogKey: true,
+  reaction: true,
+  score: true,
   rankOrder: true,
   location: true,
   experiencedAt: true,
   photos: { select: { url: true }, orderBy: { position: 'asc' }, take: 1 },
 } satisfies Prisma.ExperienceSelect;
 
-export type Slab = Prisma.ExperienceGetPayload<{ select: typeof slabSelect }>;
+export type Entry = Prisma.ExperienceGetPayload<{ select: typeof entrySelect }>;
 
 export const bestFirst = [{ rankOrder: 'asc' }, { createdAt: 'desc' }] satisfies Prisma.ExperienceOrderByWithRelationInput[];
 
 /** The user's ranked experiences, best first. Holds a lock so two quick answers can't overwrite each other. */
-export async function lockStack(tx: Tx, userId: string): Promise<{ id: string; rating: number | null }[]> {
+export async function lockStack(tx: Tx, userId: string): Promise<Ranked[]> {
   await tx.$queryRaw`SELECT id FROM "Profile" WHERE id = ${userId} FOR UPDATE`;
-  return tx.experience.findMany({
-    where: { userId, rankOrder: { not: null } },
+  const found = await tx.experience.findMany({
+    where: { userId, reaction: { not: null } },
     orderBy: bestFirst,
-    select: { id: true, rating: true },
+    select: { id: true, reaction: true },
   });
+  return found.map(({ id, reaction }) => ({ id, reaction: reaction! }));
 }
 
-export async function saveOrder(tx: Tx, userId: string, ids: string[]): Promise<void> {
+/** Saves a stack in this order. One new entry shifts everybody's score a little, so all are written. */
+export async function saveStack(tx: Tx, userId: string, stack: Ranked[]): Promise<void> {
+  const items = arrange(stack);
   await tx.$executeRaw`
     UPDATE "Experience" AS e
-    SET "rankOrder" = v.place::int - 1
-    FROM unnest(${ids}::text[]) WITH ORDINALITY AS v(id, place)
-    WHERE e.id = v.id AND e."userId" = ${userId} AND e."rankOrder" IS DISTINCT FROM v.place::int - 1`;
+    SET "rankOrder" = v.place::int - 1, "score" = v.score
+    FROM unnest(${items.map((item) => item.id)}::text[], ${items.map((item) => item.score)}::float8[]) WITH ORDINALITY AS v(id, score, place)
+    WHERE e.id = v.id AND e."userId" = ${userId}`;
+}
+
+/** Puts an item in the middle of the things with the same reaction, until matchups say better. */
+export function insertInMiddle(stack: Ranked[], item: Ranked): Ranked[] {
+  const rest = stack.filter((other) => other.id !== item.id);
+  const group = rest.filter((other) => other.reaction === item.reaction);
+  const next = group[Math.floor(group.length / 2)];
+  const at = next ? rest.indexOf(next) : group.length > 0 ? rest.indexOf(group.at(-1)!) + 1 : rest.length;
+  return [...rest.slice(0, at), item, ...rest.slice(at)];
 }

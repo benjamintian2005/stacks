@@ -32,7 +32,7 @@ export default function LikeButton({
       onClick={toggle}
       aria-pressed={liked}
       aria-label={`Like, ${count} so far`}
-      className="flex min-h-11 min-w-11 items-center gap-1.5 font-semibold"
+      className={`flex min-h-11 min-w-11 items-center gap-1.5 px-2.5 font-semibold ${liked ? 'text-rose-600 dark:text-rose-400' : ''}`}
     >
       <Heart className="h-5 w-5" fill={liked ? 'currentColor' : 'none'} aria-hidden />
       {count > 0 && count}
