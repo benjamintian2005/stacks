@@ -14,16 +14,13 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   // With nobody to follow yet, your own posts alone would make a sad first screen.
   const shown = tab === 'everyone' || tab === 'near' || tab === 'following' ? tab : following.length > 0 ? 'following' : 'everyone';
 
-  // Strangers only see things with a known identity here. What people put in their own words ("Dan's
-  // birthday") stays with the people who follow them, and on their profile.
-  const known = { catalogKey: { not: null } };
   const near = livesNear(profile);
   const posts =
     shown === 'following'
       ? await findPosts(profile.id, { userId: { in: [...following, profile.id] } })
       : shown === 'near'
-        ? near && (await findPosts(profile.id, { user: near, ...known }))
-        : await findPosts(profile.id, { OR: [known, { userId: { in: [...following, profile.id] } }] });
+        ? near && (await findPosts(profile.id, { user: near }))
+        : await findPosts(profile.id, {});
 
   return (
     <div className="mx-auto max-w-[40rem] sm:border-x sm:border-line">

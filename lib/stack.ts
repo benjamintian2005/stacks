@@ -8,6 +8,7 @@ export type Ranked = { id: string; reaction: Reaction };
 export const entrySelect = {
   id: true,
   title: true,
+  verb: true,
   category: true,
   catalogKey: true,
   reaction: true,

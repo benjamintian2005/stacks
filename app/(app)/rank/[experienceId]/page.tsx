@@ -6,7 +6,9 @@ import { requireUserId } from '@/lib/auth';
 import { formatDay } from '@/lib/dates';
 import { getDb } from '@/lib/db';
 import { bestFirst, entrySelect } from '@/lib/stack';
-import { picturesFor } from '@/lib/things';
+import { thingHref } from '@/lib/suggest/link';
+import { nameOf } from '@/lib/suggest/verbs';
+import { averages, picturesFor } from '@/lib/things';
 
 export const metadata: Metadata = { title: 'Which did you like more?' };
 
@@ -26,10 +28,11 @@ export default async function RankPage({ params }: { params: Promise<{ experienc
   });
   if (rivals.length === 0) redirect(`/experience/${experienceId}`);
 
-  const pictures = await picturesFor([item, ...rivals].map((entry) => entry.catalogKey));
+  const key = item.catalogKey;
+  const [pictures, counts] = await Promise.all([picturesFor([item, ...rivals].map((entry) => entry.catalogKey)), averages(key ? [key] : [])]);
   const toContender = (entry: typeof item): Contender => ({
     id: entry.id,
-    title: entry.title,
+    title: nameOf(entry.catalogKey, entry.title),
     category: entry.category,
     detail: [formatDay(entry.experiencedAt), entry.location].filter(Boolean).join(' · '),
     photoUrl: entry.photos[0]?.url ?? pictures.get(entry.catalogKey ?? '') ?? null,
@@ -37,7 +40,7 @@ export default async function RankPage({ params }: { params: Promise<{ experienc
 
   return (
     <div className="page">
-      <PlacementFlow key={experienceId} item={toContender(item)} rivals={rivals.map(toContender)} />
+      <PlacementFlow key={experienceId} item={toContender(item)} rivals={rivals.map(toContender)} page={key ? { href: thingHref(key), others: (counts.get(key)?.people ?? 1) - 1 } : null} />
     </div>
   );
 }

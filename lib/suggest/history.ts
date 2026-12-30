@@ -1,8 +1,9 @@
 import type { Category } from '@/lib/categories';
 import { scoreText } from './text';
 import type { Suggestion } from './types';
+import { isActivity } from './verbs';
 
-export type PastExperience = { title: string; category: Category; catalogKey: string | null; location: string | null };
+export type PastExperience = { title: string; verb: string | null; category: Category; catalogKey: string | null; location: string | null };
 
 /** One night only: a particular game or concert can't be gone to again. */
 const ONE_OFF = /^(?:game:|worldcup:\d{4}-\d|wikipedia:\d+:)/;
@@ -14,9 +15,11 @@ export function searchHistory(query: string, past: PastExperience[], limit = 3):
     .map((item) => ({
       key: item.catalogKey,
       title: item.title,
+      verb: isActivity(item.catalogKey) ? (item.verb ?? undefined) : undefined,
       detail: 'You logged this before',
       category: item.category,
-      location: item.location ?? undefined,
+      // Going skydiving again doesn't mean going to the same place again.
+      location: isActivity(item.catalogKey) ? undefined : (item.location ?? undefined),
       source: 'yours' as const,
       score: scoreText(query, item.title, item.location ?? '') * 0.98,
     }))

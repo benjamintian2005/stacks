@@ -53,7 +53,7 @@ export default async function ExperiencePage({ params }: { params: Promise<{ exp
         )}
         {post.catalogKey && (
           <Link href={thingHref(post.catalogKey)} className="flex min-h-11 items-center font-bold underline underline-offset-4">
-            What everyone thought of it
+            {post.others === 0 ? `${isMine ? 'You are' : 'They are'} the first to do this` : `${isMine ? 'You' : 'They'} and ${post.others === 1 ? '1 other' : `${post.others} others`} did this`}
           </Link>
         )}
         {isMine && <ChangeReaction key={post.reaction} experienceId={post.id} reaction={post.reaction} />}

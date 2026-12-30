@@ -9,7 +9,9 @@ export type Suggestion = {
   /** yyyy-mm-dd, only when the thing happened on one known day. */
   date?: string;
   location?: string;
-  source: 'yours' | 'others' | 'worldcup' | 'games' | 'concerts' | 'wikipedia' | 'places';
+  /** What goes between the person and the title: "went", "listened to". Left out when the kind decides. */
+  verb?: string;
+  source: 'yours' | 'others' | 'activity' | 'ai' | 'worldcup' | 'games' | 'concerts' | 'wikipedia' | 'places';
   /** 0..1, how well it fits what was typed. */
   score: number;
   /** The user has to add something to pin it down, so it is never swapped in automatically. */

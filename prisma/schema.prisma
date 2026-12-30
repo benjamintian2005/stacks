@@ -70,8 +70,10 @@ model Experience {
 
   category   ExperienceCategory @default(OTHER)
   /// Which known thing this is, e.g. "worldcup:2026-06-13:brazil-morocco", "game:nba:401772994",
-  /// "wikipedia:36581929" or "osm:N931799207". Null when the user kept their own wording.
+  /// "wikipedia:36581929", "osm:N931799207", or "did:skydiving" for something people do. Always set by the app.
   catalogKey String?
+  /// What goes between the person and the title: "went", "listened to". Null for posts from before it was kept.
+  verb       String?
   /// Null means not ranked yet.
   reaction   Reaction?
   /// Place in the user's stack, 0 = best. Everything liked comes before everything fine. Null = unranked.
@@ -99,6 +101,8 @@ model Thing {
   key       String             @id
   title     String
   detail    String             @default("")
+  /// The usual verb, for things people do: "went" for skydiving.
+  verb      String?
   category  ExperienceCategory
   /// yyyy-mm-dd, when it happened on one known day.
   date      String?
@@ -108,6 +112,15 @@ model Thing {
   /// When Wikipedia was last asked for the picture and text.
   checkedAt DateTime?
   createdAt DateTime           @default(now())
+}
+
+/// How often someone's typing was sent to the AI on a day, so that one account can't use up the credit.
+model AiUse {
+  userId String
+  day    String
+  count  Int    @default(0)
+
+  @@id([userId, day])
 }
 
 /// One "which did you like more?" answer.

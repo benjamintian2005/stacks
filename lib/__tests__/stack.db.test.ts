@@ -10,8 +10,9 @@ import { setArea } from '@/lib/actions/profile';
 import { livesNear, peopleNear } from '@/lib/people';
 import { findPosts } from '@/lib/posts';
 import type { Reaction } from '@/lib/ranking';
-import { popularThings, searchOwnWords, searchPeople } from '@/lib/search';
-import { averageOf, averages, completeThing, getThing, recordOf, searchThings } from '@/lib/things';
+import { didKey } from '@/lib/suggest/verbs';
+import { popularThings, searchPeople } from '@/lib/search';
+import { averageOf, averages, completeThing, getThing, placesOf, recordOf, searchThings } from '@/lib/things';
 
 // The real server actions and migrations against a real, in-memory Postgres. Only sign-in, Next's
 // navigation and Wikipedia are stubbed.
@@ -37,7 +38,7 @@ beforeEach(async () => {
 });
 
 const entry = (title: string, reaction: Reaction, extra: Partial<LogExperienceInput> = {}): LogExperienceInput => ({
-  title, reaction, category: 'OTHER', thing: null, description: '', location: '', experiencedAt: '2026-06-13', photoUrls: [], ...extra,
+  title, reaction, verb: '', category: 'OTHER', thing: null, description: '', location: '', experiencedAt: '2026-06-13', photoUrls: [], ...extra,
 });
 const known = (key: string, title: string) => ({ thing: { key, title, detail: 'A thing', date: null } });
 
@@ -147,13 +148,11 @@ describe('known things', () => {
     expect(await recordOf('wikipedia:5')).toEqual({ reactions: { LIKED: 1, FINE: 2, DISLIKED: 1 }, won: 1, lost: 0 });
   });
 
-  it('can be found by anyone, typos included, but private wording cannot', async () => {
+  it('can be found by anyone, typos and own wording included', async () => {
     expect((await searchThings('mision peak')).map(({ thing }) => thing.title)).toEqual(['Mission Peak']);
     expect((await searchThings('went hiking mission peak yesterday'))[0]).toMatchObject({ score: 1 });
-    expect(await searchThings('rooftop birthday')).toEqual([]);
-    expect((await popularThings()).map((thing) => thing.key)).toEqual(['wikipedia:5']);
-    expect((await searchOwnWords('third-user', 'rooftop')).map((e) => e.title)).toEqual(["Dan's rooftop birthday"]);
-    expect(await searchOwnWords('local-user', 'rooftop')).toEqual([]);
+    expect((await searchThings('rooftop birthday')).map(({ thing }) => thing.key)).toEqual(['did:dan-rooftop-birthday']);
+    expect((await popularThings()).map((thing) => thing.key)).toEqual(['wikipedia:5', 'did:dan-rooftop-birthday']);
   });
 
   it("take Wikipedia's name over whatever the browser sent, and survive Wikipedia being down", async () => {
@@ -173,7 +172,36 @@ describe('known things', () => {
     const link = { key: 'game:nba:1', title: 'Knicks vs Celtics', detail: 'May 12', category: 'SPORTS' as const, source: 'games' as const, score: 1 };
     expect(await getThing('game:nba:1', link)).toMatchObject({ title: 'Knicks vs Celtics' });
     expect(await getThing('game:nba:2', link)).toBeNull();
-    expect(await getDb().thing.count()).toBe(1);
+    // Looking at a page doesn't create it.
+    expect(await getDb().thing.count({ where: { key: { startsWith: 'game:' } } })).toBe(0);
+  });
+});
+
+describe('things people do', () => {
+  const skydive = (location: string, verb = 'went') => entry('skydiving', 'LIKED', { verb, location, category: 'OUTDOORS' });
+
+  it('bring people together by name, wherever they did it', async () => {
+    await logExperience(skydive('Monterey, California'));
+    await as('other-user', () => logExperience({ ...skydive('monterey'), title: 'Skydiving' }));
+    await as('third-user', () => logExperience(skydive('Oahu')));
+    expect(await averageOf('did:skydiving')).toEqual({ people: 3, score: 8.4 });
+    expect((await placesOf('did:skydiving')).map(({ place, people }) => [place.toLowerCase(), people])).toEqual([['monterey', 2], ['oahu', 1]]);
+    expect(await getThing('did:skydiving', null)).toMatchObject({ title: 'skydiving', verb: 'went', location: null });
+    const [post] = await findPosts(userId, { userId });
+    expect(post).toMatchObject({ verb: 'went', title: 'skydiving', others: 2 });
+    expect((await searchThings('jumped out of a plane')).map(({ thing }) => thing.key)).toEqual(['did:skydiving']);
+  });
+
+  it('take their page from the words, not from whatever key was sent', async () => {
+    await logExperience(entry('a pottery class', 'FINE', { verb: 'took', thing: { key: 'did:skydiving', title: 'Rude', detail: '', date: null } }));
+    expect((await getDb().thing.findMany()).map((thing) => [thing.key, thing.title])).toEqual([['did:pottery-class', 'a pottery class']]);
+    expect((await logExperience(entry('x', 'FINE', { verb: '<b>' }))).error).toBeTruthy();
+    expect((await logExperience(entry('🎉🎉', 'FINE'))).error).toBeTruthy();
+  });
+
+  it('have a page before anybody did them, if we know them', async () => {
+    expect(await getThing('did:karaoke', null)).toMatchObject({ title: 'karaoke', verb: 'sang' });
+    expect(await getThing('did:something-unheard-of', null)).toBeNull();
   });
 });
 
@@ -235,6 +263,27 @@ describe('the reactions migration', () => {
     expect((await pg.query('SELECT "key", "title" FROM "Thing" ORDER BY "key"')).rows).toEqual([
       { key: 'wikipedia:1', title: 'Film' }, { key: 'wikipedia:3', title: 'Singer' },
     ]);
+    await pg.close();
+  }, 30_000);
+});
+
+describe('the "what did you do" migration', () => {
+  it('gives every old entry a page, named the way the app names them', async () => {
+    const pg = await PGlite.create('memory://');
+    const names = (await readdir('prisma/migrations')).filter((name) => /^\d/.test(name)).sort();
+    const at = names.findIndex((name) => name.endsWith('what_did_you_do'));
+    const run = async (name: string) => pg.exec(await readFile(`prisma/migrations/${name}/migration.sql`, 'utf8'));
+    for (const name of names.slice(0, at)) await run(name);
+    const titles = ['it takes two game', "My cousin's wedding", 'The A.M. swim & sauna', '???', 'some glass of the bus'];
+    await pg.exec(`INSERT INTO "Profile" ("id", "username", "updatedAt") VALUES ('u', 'u', now())`);
+    for (const [i, title] of titles.entries()) {
+      await pg.query(`INSERT INTO "Experience" ("id", "userId", "title", "experiencedAt") VALUES ($1, 'u', $2, now())`, [`id${i}`, title]);
+    }
+    await run(names[at]);
+    const { rows } = await pg.query<{ key: string }>('SELECT "catalogKey" AS key FROM "Experience" ORDER BY "id"');
+    expect(rows.map((row) => row.key)).toEqual(['did:it-take-two-game', 'did:cousin-wedding', 'did:am-swim-and-sauna', 'did:id3', 'did:glass-of-bus']);
+    expect(titles.map(didKey).filter((key) => key !== 'did:')).toEqual(rows.map((row) => row.key).filter((key) => key !== 'did:id3'));
+    expect((await pg.query('SELECT "title" FROM "Thing"')).rows).toHaveLength(5);
     await pg.close();
   }, 30_000);
 });

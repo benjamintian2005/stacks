@@ -6,9 +6,11 @@ import { followUser, unfollowUser } from '@/lib/actions/follow';
 export default function FollowButton({
   targetUserId,
   initialIsFollowing,
+  small = false,
 }: {
   targetUserId: string;
   initialIsFollowing: boolean;
+  small?: boolean;
 }) {
   const [isFollowingState, setIsFollowing] = useState(initialIsFollowing);
   const [isPending, startTransition] = useTransition();
@@ -30,7 +32,7 @@ export default function FollowButton({
       type="button"
       disabled={isPending}
       onClick={toggle}
-      className={`btn shrink-0 ${isFollowingState ? 'btn-quiet' : 'btn-main'}`}
+      className={`btn shrink-0 ${isFollowingState || small ? 'btn-quiet' : 'btn-main'} ${small ? 'min-h-11 px-3 text-sm text-ink' : ''}`}
     >
       {isFollowingState ? 'Following' : 'Follow'}
     </button>

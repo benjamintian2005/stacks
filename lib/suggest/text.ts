@@ -50,10 +50,11 @@ export function expandPlace(text: string): string {
     .join(' ');
 }
 
-/** "msg" becomes Madison Square Garden; anything else stays as it was typed. */
+/** "msg" becomes Madison Square Garden and "santa cruz" gets its capitals. Other spellings stay as typed. */
 export function placeLabel(text: string): string {
   const expanded = expandPlace(text);
-  return expanded === normalize(text) ? text : expanded.replace(/\b\w/g, (letter) => letter.toUpperCase());
+  const label = expanded === normalize(text) ? text : expanded;
+  return label === label.toLowerCase() ? label.replace(/(^|[\s-])(\p{Ll})(?!f\b|he\b)/gu, (_, before: string, letter: string) => before + letter.toUpperCase()) : label;
 }
 
 const weight = (word: string) => (SMALL.has(word) ? 0.15 : 1);
@@ -142,6 +143,8 @@ export function scoreText(query: string, title: string, context = ''): number {
 const KIND_WORDS: [Category[], RegExp][] = [
   [['GAMES'], /\b(video ?game|board ?game|playthrough|ps5|xbox|nintendo|switch|steam|co ?op|beat)\b/],
   [['BOOKS'], /\b(read|reading|reread|book|novel|manga|comic|audiobook)\b/],
+  // People say it about books first, and about shows least surprisingly of all with "watched".
+  [['BOOKS', 'GAMES'], /\bfinished\b/],
   [['FOOD'], /\b(ate|eat|eating|dinner|lunch|brunch|breakfast|restaurant|tacos?|pizza|sushi|ramen|bbq|omakase|cafe|bakery|bar|brewery|drinks|deli|diner|burger)\b/],
   [['MUSIC'], /\b(concert|gig|festival|rave|dj|orchestra|symphony|band|album|song|listened|ep|mixtape)\b/],
   [['STAGE'], /\b(musical|broadway|play|theat(?:re|er)|movie|film|premiere|comedy|stand ?up|opera|ballet|circus|tv|series|episode|binged|anime|cinema|imax)\b/],

@@ -224,13 +224,13 @@ describe('merging', () => {
   });
 
   it("doesn't suggest a one-off event you already logged", () => {
-    const past = { category: 'SPORTS' as const, location: null };
+    const past = { verb: null, category: 'SPORTS' as const, location: null };
     expect(searchHistory('knicks celtics', [{ ...past, title: 'Knicks vs Celtics', catalogKey: 'game:nba:1' }])).toEqual([]);
     expect(searchHistory('metlife', [{ ...past, title: 'MetLife Stadium', catalogKey: 'osm:W1' }])).toHaveLength(1);
   });
 
   it('recognises something you logged before', () => {
-    const past = [{ title: "Sunday run club at Dan's", category: 'SPORTS' as const, catalogKey: null, location: null }];
+    const past = [{ title: "Sunday run club at Dan's", category: 'SPORTS' as const, verb: null, catalogKey: null, location: null }];
     expect(searchHistory('run club', past)[0]).toMatchObject({ title: past[0].title, source: 'yours' });
   });
 });

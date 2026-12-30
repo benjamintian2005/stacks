@@ -1,8 +1,8 @@
 # Stacks
 
-Log the things you go and do (a World Cup match, a concert, a hike, a meal, an album), say whether you liked
-them, and pit them against each other. Your picks work out a score for everything, and every known thing has a
-page with what everyone, the people you follow and the people near you made of it.
+Say what you did ("went skydiving in Monterey", "just finished Project Hail Mary"), and see who else did exactly
+that. Every experience has a page: how many people did it, which of them you follow or live near you, and what they
+thought. Pit your own experiences against each other and your picks work out a score for each of them.
 
 Live at **https://stacks-mu-seven.vercel.app**.
 
@@ -61,21 +61,28 @@ in `lib/db.ts`.
 
 - **Auth & profiles**: Clerk sign-in/sign-up, first-login username picker (`app/welcome`), route protection
   via `proxy.ts` (Next 16's renamed middleware).
-- **Logging** (`/log`): type what you did in your own words and it is matched to a known thing, with its date and
-  place filled in when those are known. A sure match replaces your text once you move on, and "Use my words" undoes
-  it. Then whether you liked it, plus optional words and photos.
+- **Logging** (`/log`): type what you did in your own words. It becomes a sentence, "Sam went skydiving in
+  Monterey", with the date and place filled in when those are known. "Jumped out of a plane" and "went skydiving" end
+  up on the same page. "Use my words" undoes a match. Then whether you liked it, plus optional words and photos.
+- **Working out what you did**, in this order:
+  1. What people logged before, about 110 common activities (`lib/suggest/activities.ts`), and the free catalogs
+     listed under "Where matches come from".
+  2. If that leaves doubt, a small AI model gets the words and the best matches (`lib/suggest/understand.ts`). It
+     picks one of them, names something to look up (which only counts if the search finds it), names an activity in
+     plain words, or says it can't tell. It can't invent a catalog entry.
+  3. Otherwise your own words start a new page, and the next person who does the same joins it.
 - **Ranking**: nobody types a number. You say "liked it", "it was fine" or "didn't like it", then answer "which did
   you like more?" against things you felt the same about, whatever kind they are. Halving the list each time, 31
   rivals take 5 questions. The place in your ranking decides the score: 6.7 to 10 for things you liked, 3.4 to 6.6
   for fine, 0 to 3.3 for the rest. The rules are in `lib/ranking.ts`.
 - **Home** (`/`): posts from people you follow, people near you, or everyone.
-- **Things** (`/thing/[key]`): one page per known thing, with average scores (one vote per person), how many liked
-  it, how often it won a matchup, and what people said. Concert nights also count towards their tour.
-- **Search** (`/search`): things people rated, people, your own entries, and anything new to log. Typos are fine.
+- **Experiences** (`/thing/[key]`): one page each, with who did it, average scores (one vote per person), how many
+  liked it, how often it won a matchup, and what people said. An activity has one page for the whole world, which you
+  can narrow to a place. A game or concert night has its own, and concert nights also count towards their tour.
+- **Search** (`/search`): what people did, people, and anything new to log. Typos are fine.
 - **Near you**: only for people who picked a city in Settings, and only shows others who did. The city's centre is
   stored rounded to about 10 km, and "near" means within about 50 miles.
-- **Your own words stay with your people**: an entry that isn't a known thing shows on your profile and to your
-  followers, never in "Near you", in "Everyone" for strangers, or in other people's search.
+- **Everything is public** to anyone signed in, whatever you type.
 - **Social**: follow/unfollow, likes and comments.
 - **Profiles** (`/u/[username]`): someone's ranking, best first, and their posts.
 - **Where matches come from** (`lib/suggest`): things you or anyone else logged before; every men's World Cup match since 1990
@@ -90,6 +97,12 @@ in `lib/db.ts`.
     when you tap "Search the map" (its rules don't allow searching while someone types).
 
   Wikipedia and OpenStreetMap are called from the browser, so what you type in the title box is sent to them.
+- **The AI step** runs through [Vercel's AI Gateway](https://vercel.com/docs/ai-gateway), signed in as the Vercel project
+  itself, so there is no key to set up. Only what you typed, today's date and the matches are sent, not who you are, and
+  the gateway is told not to use providers that train on it. Set `AI_MODELS` (comma separated, best first) to change the
+  models. On a free Vercel account it uses the free monthly credit and only certain models, each with a limit of a few
+  requests a minute. When a model is busy the next one is tried. Answers are kept for a week, and one person can use 200 a
+  day. Without AI, for example on your own computer without a Vercel token, everything else keeps working.
 - `loading.tsx` skeletons on the data-heavy routes (feed, experience detail, profile) so navigation doesn't
   show a blank page while Prisma queries resolve.
 

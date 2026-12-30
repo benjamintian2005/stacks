@@ -36,7 +36,7 @@ const KINDS: [Category, RegExp][] = [
   ['MUSIC', /concert tour|concert residency|music festival|music and arts festival|\bconcerts?\b|\bconcert hall\b|\btour by\b/i],
   ['STAGE', /\bmusical\b|\bplay\b|\bopera\b|\bballet\b|\bcircus\b|comedy (show|festival|club)|theat(re|er)|immersive|magic show/i],
   ['SPORTS', SPORT],
-  ['FOOD', /restaurant|pizzeria|bakery|\bcaf[eé]\b|coffeehouse|\bbar\b|brewery|winery|\bdiner\b|\bdelicatessen\b|food (hall|market)|steakhouse|fast[- ]food/i],
+  ['FOOD', /restaurant|pizzeria|bakery|\bcaf[eé]\b|coffeehouse|\bbar\b|brewery|winery|\bdiner\b|\bdeli(?:catessen)?\b|food (hall|market)|steakhouse|fast[- ]food/i],
   // Before places, because an event's description also names its city.
   ['OTHER', /festival|\bevent\b(?! (?:venue|cent))|holiday|ceremony|\bconvention\b(?! cent)|parade|eclipse|\bexpo\b|\bconference\b(?! cent)|\bfair\b|carnival|celebration|\bgala\b/i],
   [

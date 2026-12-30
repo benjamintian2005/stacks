@@ -10,7 +10,17 @@ import { answerPlacement, opponentIndex, startPlacement } from '@/lib/ranking';
 type Outcome = { score: number; place: number; total: number };
 
 /** A few quick matchups that find the exact spot, and with it the score, of something just logged. */
-export default function PlacementFlow({ item, rivals }: { item: Contender; /** Everything with the same reaction, best first. */ rivals: Contender[] }) {
+export default function PlacementFlow({
+  item,
+  rivals,
+  page,
+}: {
+  item: Contender;
+  /** Everything with the same reaction, best first. */
+  rivals: Contender[];
+  /** Where to find everyone else who did this. */
+  page: { href: string; others: number } | null;
+}) {
   const [placement, setPlacement] = useState(() => startPlacement(rivals.length));
   const [results, setResults] = useState<Result[]>([]);
   const [finalSlot, setFinalSlot] = useState<number | null>(null);
@@ -81,6 +91,11 @@ export default function PlacementFlow({ item, rivals }: { item: Contender; /** E
               Try again
             </button>
           </p>
+        )}
+        {page && (
+          <Link href={page.href} className="mt-4 flex min-h-12 items-center text-lg font-bold underline underline-offset-4">
+            {page.others <= 0 ? "You're the first here to do this" : page.others === 1 ? '1 other person did this too' : `${page.others} other people did this too`}
+          </Link>
         )}
         <div className="mt-6 flex gap-2">
           <Link href={`/experience/${item.id}`} className="btn btn-main flex-1">

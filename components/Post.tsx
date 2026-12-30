@@ -1,23 +1,39 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { MessageCircle } from 'lucide-react';
+import { MessageCircle, Users } from 'lucide-react';
 import Avatar from '@/components/Avatar';
+import FollowButton from '@/components/FollowButton';
 import LikeButton from '@/components/LikeButton';
 import Picture from '@/components/Picture';
 import Score from '@/components/Score';
 import { formatDay, timeAgo } from '@/lib/dates';
 import type { PostData } from '@/lib/posts';
 import { thingHref } from '@/lib/suggest/link';
+import { isActivity, sentence } from '@/lib/suggest/verbs';
 
 const sameDay = (a: Date, b: Date) => a.toISOString().slice(0, 10) === b.toISOString().slice(0, 10);
 
 /**
- * "Sam rated It Takes Two 8.4/10", then what they said about it. The whole post opens on a tap: the time
+ * "Sam went skydiving in Monterey 9.2/10", then what they said about it. The whole post opens on a tap: the time
  * link covers it, and everything else that can be tapped sits above that.
  */
-export default function Post({ post, open = false }: { post: PostData; /** On its own page: nothing is cut short. */ open?: boolean }) {
+export default function Post({
+  post,
+  open = false,
+  followFor,
+}: {
+  post: PostData;
+  /** On its own page: nothing is cut short. */
+  open?: boolean;
+  /** Who is looking, on pages about one thing: there everyone did the same, so you can follow them instead. */
+  followFor?: string;
+}) {
   const { user, photos, _count: counts } = post;
   const postHref = `/experience/${post.id}`;
+  const verb = sentence(post);
+  // Where you went skydiving is part of what you did. Where a film was made is not.
+  const place = isActivity(post.catalogKey) ? post.location?.split(',')[0].trim() : null;
+  const canFollow = followFor !== undefined && followFor !== user.id;
   const Heading = open ? 'h1' : 'h2';
   const shown = open ? photos : photos.slice(0, 4);
   // A day off is normal: posts are timed in UTC, experiences by the day where they happened.
@@ -35,7 +51,7 @@ export default function Post({ post, open = false }: { post: PostData; /** On it
               <Link href={`/u/${user.username}`} className="relative z-10 font-extrabold hover:underline">
                 {user.displayName || user.username}
               </Link>{' '}
-              <span className="text-mute">{post.score === null ? 'logged' : 'rated'}</span>{' '}
+              {verb && <span className="text-mute">{verb} </span>}
               {post.catalogKey ? (
                 <Link href={thingHref(post.catalogKey)} className="relative z-10 font-extrabold hover:underline">
                   {post.title}
@@ -43,6 +59,7 @@ export default function Post({ post, open = false }: { post: PostData; /** On it
               ) : (
                 <span className="font-extrabold">{post.title}</span>
               )}
+              {place && <span className="text-mute"> in {place}</span>}
               {post.score !== null && (
                 <span className="whitespace-nowrap">
                   {' '}
@@ -60,10 +77,10 @@ export default function Post({ post, open = false }: { post: PostData; /** On it
                   {timeAgo(post.createdAt)}
                 </Link>
               )}
-              {[when, post.location].filter(Boolean).map((part) => ` · ${part}`)}
+              {[when, place && (!open || place === post.location) ? null : post.location].filter(Boolean).map((part) => ` · ${part}`)}
             </p>
           </div>
-          {post.catalogKey && <Picture category={post.category} url={post.pictureUrl} size="h-16 w-12" />}
+          {post.catalogKey && followFor === undefined && <Picture category={post.category} url={post.pictureUrl} size="h-16 w-12" />}
         </div>
 
         {post.description && (
@@ -88,6 +105,20 @@ export default function Post({ post, open = false }: { post: PostData; /** On it
             <MessageCircle className="h-5 w-5" aria-hidden />
             {counts.comments > 0 && counts.comments}
           </Link>
+          {canFollow ? (
+            <span className="relative z-10 ml-auto">
+              <FollowButton targetUserId={user.id} initialIsFollowing={user.followers.length > 0} small />
+            </span>
+          ) : (
+            followFor === undefined &&
+            post.others > 0 &&
+            post.catalogKey && (
+              <Link href={thingHref(post.catalogKey)} className="relative z-10 ml-auto flex min-h-11 items-center gap-1.5 text-sm font-semibold">
+                <Users className="h-5 w-5" aria-hidden />
+                {post.others === 1 ? '1 other did this' : `${post.others} others did this`}
+              </Link>
+            )
+          )}
         </div>
       </div>
     </article>

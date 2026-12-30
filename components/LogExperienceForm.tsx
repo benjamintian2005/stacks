@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import Image from 'next/image';
 import { upload } from '@vercel/blob/client';
 import { Loader2, X } from 'lucide-react';
@@ -13,8 +13,10 @@ import { CATEGORIES, CATEGORY_COLOR, CATEGORY_LABEL, type Category } from '@/lib
 import { formatDay, today } from '@/lib/dates';
 import type { Reaction } from '@/lib/ranking';
 import { autocorrection } from '@/lib/suggest/rank';
-import { guessCategory } from '@/lib/suggest/text';
+import { parseQuery } from '@/lib/suggest/query';
+import { guessCategory, normalize, placeLabel } from '@/lib/suggest/text';
 import type { Suggestion } from '@/lib/suggest/types';
+import { chooseVerb, inOwnWords, isActivity, nameOf, typedVerb, verbsFor } from '@/lib/suggest/verbs';
 import { parseWhen } from '@/lib/suggest/when';
 
 type PendingPhoto = { key: string; previewUrl: string; uploadedUrl?: string; error?: string };
@@ -34,6 +36,12 @@ async function uploadPhoto(file: File): Promise<string> {
   return result.url;
 }
 
+/** Things people do bring their own verb. For the rest it is the typed one, or else what others did, if it fits. */
+function verbOf(suggestion: Suggestion, typed: string | null): string {
+  if (isActivity(suggestion.key)) return suggestion.verb ?? typed ?? 'logged';
+  return chooseVerb(suggestion, chooseVerb(suggestion, typed) === typed ? typed : (suggestion.verb ?? null));
+}
+
 export default function LogExperienceForm({
   areaName,
   initialText = '',
@@ -49,6 +57,7 @@ export default function LogExperienceForm({
   const [highlighted, setHighlighted] = useState(-1);
   /** The user moved on from the title, so a sure match may now be swapped in. */
   const [movedOn, setMovedOn] = useState(false);
+  const [verb, setVerb] = useState(initial ? verbOf(initial, null) : '');
   const [category, setCategory] = useState<Category>(initial?.category ?? 'OTHER');
   const [location, setLocation] = useState(initial?.location ?? '');
   const [experiencedAt, setExperiencedAt] = useState(initial?.date ?? '');
@@ -59,9 +68,12 @@ export default function LogExperienceForm({
   const [photos, setPhotos] = useState<PendingPhoto[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  /** "Log it" was tapped while we were still working out what this is. */
+  const [isQueued, setIsQueued] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
 
-  const { suggestions, current, status, searchMap } = useSuggestions(text, areaName, choice === null);
-  const best = current ? autocorrection(suggestions) : null;
+  const { suggestions, current, unsure, status, searchMap } = useSuggestions(text, areaName, { enabled: choice === null, withAi: true });
+  const best = current && !unsure ? autocorrection(suggestions) : null;
   /** Several games or concerts fit, and only the date or place tells them apart. */
   const nights = suggestions.filter((s) => s.date).length;
 
@@ -78,22 +90,25 @@ export default function LogExperienceForm({
   const pick = (suggestion: Suggestion, corrected: boolean) => {
     setChoice({ suggestion, title: suggestion.title, corrected });
     setCategory(suggestion.category);
+    const query = parseQuery(text, today());
+    setVerb(verbOf(suggestion, typedVerb(query)));
     if (suggestion.date) setExperiencedAt(suggestion.date);
     else if (!dateIsMine) setExperiencedAt(dayMentioned());
-    setLocation(suggestion.location ?? '');
+    // "breakfast at tiffanys" has no place in it, "dune at the metreon" does.
+    const place = query.place && !normalize(suggestion.title).includes(normalize(query.place)) ? placeLabel(query.place) : '';
+    setLocation(suggestion.location ?? place);
     setHighlighted(-1);
   };
 
   const keepOwnWords = () => {
-    const title = text.trim();
-    if (!title) return;
-    if (choice?.suggestion) {
-      // Undoing a match also undoes what it filled in.
-      setLocation('');
-    }
+    if (!text.trim()) return;
+    const own = inOwnWords(parseQuery(text, today()));
+    // Also replaces whatever a match had filled in.
+    setLocation(own.place ? placeLabel(own.place) : '');
     if (!dateIsMine) setExperiencedAt(dayMentioned());
-    setChoice({ suggestion: null, title, corrected: false });
-    setCategory(guessCategory(title));
+    setChoice({ suggestion: null, title: own.title, corrected: false });
+    setVerb(own.verb);
+    setCategory(guessCategory(text));
     setHighlighted(-1);
   };
 
@@ -104,6 +119,8 @@ export default function LogExperienceForm({
 
   // Autocorrect, like a phone keyboard: once you move on, a sure match replaces what you typed.
   if (movedOn && choice === null && best && status === 'done') pick(best, true);
+  // "Log it" was tapped and there is no sure match: then it is what they typed.
+  else if (isQueued && choice === null && status !== 'waiting') keepOwnWords();
 
   const onTitleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -136,8 +153,7 @@ export default function LogExperienceForm({
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    const title = choice?.title ?? text.trim();
-    if (!title) {
+    if (!choice && !text.trim()) {
       setFormError('Say what you did first.');
       return;
     }
@@ -147,13 +163,26 @@ export default function LogExperienceForm({
       return;
     }
 
+    // Settle what it is first. If we are still looking it up, that takes a second or two at most.
+    if (!choice) {
+      setMovedOn(true);
+      setIsQueued(true);
+      return;
+    }
+
     setIsSubmitting(true);
-    const known = choice?.suggestion?.key ? choice.suggestion : null;
+    const known = choice.suggestion?.key ? choice.suggestion : null;
     try {
       const result = await logExperience({
-        title,
-        category: choice ? category : guessCategory(title),
-        thing: known && { key: known.key!, title: known.title, detail: known.source === 'yours' ? '' : known.detail.slice(0, 300), date: known.date ?? null },
+        title: choice.title,
+        verb,
+        category,
+        thing: known && {
+          key: known.key!,
+          title: known.title,
+          detail: known.source === 'yours' || known.source === 'others' ? '' : known.detail.slice(0, 300),
+          date: known.date ?? null,
+        },
         reaction,
         description,
         location,
@@ -169,13 +198,23 @@ export default function LogExperienceForm({
     setIsSubmitting(false);
   };
 
+  useEffect(() => {
+    if (!isQueued || choice === null) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIsQueued(false);
+    formRef.current?.requestSubmit();
+  }, [isQueued, choice]);
+
+  const busy = isSubmitting || isQueued;
+
   return (
-    <form onSubmit={onSubmit} className="space-y-6">
+    <form ref={formRef} onSubmit={onSubmit} className="space-y-6">
       {choice ? (
         <div>
           <div className={`flex items-start gap-2 rounded-lg text-slab ${CATEGORY_COLOR[category]}`}>
             <div className="min-w-0 flex-1 py-4 pl-4">
-              <p className="title text-3xl">{choice.title}</p>
+              {verb && <p className="font-bold">You {verb}</p>}
+              <p className="title text-3xl">{verb && isActivity(choice.suggestion?.key ?? 'did:') ? choice.title : nameOf(choice.suggestion?.key, choice.title)}</p>
               {choice.suggestion && <p className="mt-1 text-sm font-medium">{choice.suggestion.detail}</p>}
             </div>
             <button
@@ -219,7 +258,7 @@ export default function LogExperienceForm({
               setMovedOn(false);
             }}
             onKeyDown={onTitleKeyDown}
-            placeholder="Knicks Celtics game last night"
+            placeholder="Went skydiving in Monterey"
             className="field min-h-14 text-lg font-semibold"
           />
 
@@ -251,9 +290,10 @@ export default function LogExperienceForm({
             )}
           </ul>
           <p role="status" className="mt-1 min-h-6 text-sm text-mute">
-            {status === 'waiting' && suggestions.length === 0 && 'Looking for a match…'}
+            {status === 'waiting' && (suggestions.length === 0 || movedOn) && 'Working out what that is…'}
+            {status === 'done' && unsure && nights === 0 && suggestions.length > 0 && 'Which one was it?'}
             {status === 'done' && !best && nights > 1 && 'Not there? Add the date, like “May 12”, or the place.'}
-            {status === 'done' && suggestions.length === 0 && 'Nothing by that name. Your own words work fine.'}
+            {status === 'done' && suggestions.length === 0 && 'Nobody has logged that yet. You can be the first.'}
             {status === 'failed' && suggestions.length === 0 && "Couldn't look that up right now. Your own words work fine."}
           </p>
           {(status === 'done' || status === 'failed') && !best && nights === 0 && <SearchMapButton key={text} onSearch={searchMap} />}
@@ -373,6 +413,20 @@ export default function LogExperienceForm({
               ))}
             </select>
           </div>
+          {choice && (
+            <div className="col-span-2">
+              <label htmlFor="verb" className="mb-1 block font-bold">
+                What you did with it
+              </label>
+              <select id="verb" value={verb} onChange={(e) => setVerb(e.target.value)} className="field">
+                {[...new Set([verb, ...verbsFor({ key: choice.suggestion?.key ?? 'did:', title: choice.title, category, detail: choice.suggestion?.detail })])].map((option) => (
+                  <option key={option} value={option}>
+                    {[option, choice.title].filter(Boolean).join(' ')}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="col-span-2">
             <label htmlFor="location" className="mb-1 block font-bold">
               Where <span className="font-normal text-mute">(optional)</span>
@@ -394,8 +448,8 @@ export default function LogExperienceForm({
         </p>
       )}
 
-      <button type="submit" disabled={isSubmitting || uploading} className="btn btn-main w-full text-lg">
-        {isSubmitting ? 'Saving…' : uploading ? 'Uploading photos…' : 'Log it'}
+      <button type="submit" disabled={busy || uploading} className="btn btn-main w-full text-lg">
+        {busy ? 'Saving…' : uploading ? 'Uploading photos…' : 'Log it'}
       </button>
     </form>
   );

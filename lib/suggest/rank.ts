@@ -1,4 +1,5 @@
-import { normalize } from './text';
+import type { Query } from './query';
+import { bestMatch, keywords, normalize, words } from './text';
 import type { Suggestion } from './types';
 
 const WORTH_SHOWING = 0.55;
@@ -62,4 +63,20 @@ export function autocorrection(suggestions: Suggestion[]): Suggestion | null {
   const lead = first.source === 'places' || first.category === 'FOOD' ? CLEAR_LEAD_FOR_FOOD_AND_PLACES : CLEAR_LEAD;
   if (second && first.score - second.score < lead) return null;
   return first;
+}
+
+/**
+ * Is there nothing left for the AI to add? Either the wording is a name we know, or the person has to
+ * choose between several nights anyway. A good score alone isn't enough: "swam with manatees" is close
+ * to "swam", and "zelda game" to a charity event called Zeldathon.
+ */
+export function isSettled(suggestions: Suggestion[], query: Query): boolean {
+  const [first] = suggestions;
+  if (!first) return false;
+  if (first.vague || suggestions.some((s) => s.source === 'concerts') || (first.date && first.score >= 0.9)) return true;
+  if (!autocorrection(suggestions)) return false;
+  // Our own list knows many wordings of an activity, so there only an exact one scores this high.
+  if (first.score >= 1) return true;
+  const known = words(`${first.title} ${first.detail}`);
+  return first.score >= 0.9 && keywords(query.own).every((word) => bestMatch(word, known) >= 0.9);
 }
