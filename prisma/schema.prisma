@@ -51,6 +51,7 @@ model Profile {
   activityEvents ActivityEvent[] @relation("ActorEvents")
   likes          Like[]
   comments       Comment[]
+  wants          Want[]
   following      Follow[]        @relation("Follower")
   followers      Follow[]        @relation("Following")
 
@@ -112,6 +113,19 @@ model Thing {
   /// When Wikipedia was last asked for the picture and text.
   checkedAt DateTime?
   createdAt DateTime           @default(now())
+}
+
+/// Something on a want to do list. `key` is a Thing. Logging it takes it off again.
+model Want {
+  userId    String
+  user      Profile  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String
+  /// Where they want to do it, for things that can be done anywhere.
+  location  String?
+  createdAt DateTime @default(now())
+
+  @@id([userId, key])
+  @@index([key])
 }
 
 /// How often someone's typing was sent to the AI on a day, so that one account can't use up the credit.

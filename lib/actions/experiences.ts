@@ -2,15 +2,15 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
-import { after } from 'next/server';
 import { z } from 'zod';
 import { requireUserId } from '@/lib/auth';
 import { CATEGORIES } from '@/lib/categories';
 import { getDb } from '@/lib/db';
 import { REACTIONS, type Reaction } from '@/lib/ranking';
 import { insertInMiddle, lockStack, saveStack } from '@/lib/stack';
+import { wholeTourKey } from '@/lib/suggest/link';
 import { didKey, isActivity } from '@/lib/suggest/verbs';
-import { completeThing } from '@/lib/things';
+import { saveThing } from '@/lib/things';
 
 const logSchema = z.object({
   // The words become the address of its page, so there has to be at least one.
@@ -35,13 +35,12 @@ export async function logExperience(input: LogExperienceInput): Promise<{ error:
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Something is missing' };
   const { photoUrls, description, location, experiencedAt, title, verb, category, reaction } = parsed.data;
 
-  // Things people do are named by their words, so those decide the page, whatever key the browser sent.
-  const known = parsed.data.thing && !isActivity(parsed.data.thing.key) ? parsed.data.thing : null;
-  const thing = known ?? { key: didKey(title), title, detail: '', date: null, verb };
-  // First one to log it sets it up; after that the row is only ever updated from Wikipedia. Where someone
-  // went skydiving belongs to them, not to skydiving.
-  await getDb().thing.createMany({ data: [{ ...thing, category, location: known ? location || null : null }], skipDuplicates: true });
-  after(() => completeThing(thing.key));
+  const known = parsed.data.thing;
+  const key = await saveThing(
+    known && !isActivity(known.key)
+      ? { ...known, category, verb: null, location: location || null }
+      : { key: didKey(title), title, category, verb, detail: '', date: null, location: null },
+  );
 
   const { id, rivals } = await getDb().$transaction(async (tx) => {
     const stack = await lockStack(tx, userId);
@@ -52,13 +51,15 @@ export async function logExperience(input: LogExperienceInput): Promise<{ error:
         verb,
         category,
         reaction,
-        catalogKey: thing.key,
+        catalogKey: key,
         description: description || null,
         location: location || null,
         experiencedAt: new Date(experiencedAt),
         photos: { create: photoUrls.map((url, position) => ({ url, position })) },
       },
     });
+    // Done, so it comes off the list. One night of a tour is the tour.
+    await tx.want.deleteMany({ where: { userId, key: { in: [key, wholeTourKey(key) ?? key] } } });
     await tx.activityEvent.create({
       data: { actorId: userId, eventType: 'LOGGED_EXPERIENCE', experienceId: experience.id },
     });

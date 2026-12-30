@@ -11,6 +11,9 @@ function describe(suggestion: Linkable): URLSearchParams {
   return query;
 }
 
+/** "wikipedia:123:2025-05-09" is one night of the tour "wikipedia:123". */
+export const wholeTourKey = (key: string) => key.match(/^(wikipedia:\d+):/)?.[1] ?? null;
+
 /** Opens the log form with this already filled in. */
 export function logHref(suggestion: Linkable): string {
   const query = describe(suggestion);

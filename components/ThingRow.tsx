@@ -14,6 +14,7 @@ export default function ThingRow({ thing, average }: { thing: Thing; average?: A
         <span className="font-extrabold leading-tight">{nameOf(thing.key, thing.title)}</span>
         <span className="line-clamp-2 text-sm leading-tight text-mute">{thing.detail}</span>
       </span>
+      {!average && <span className="shrink-0 text-xs text-mute">Nobody yet</span>}
       {average && (
         <span className="flex shrink-0 flex-col items-center gap-0.5">
           {average.score !== null && <Score value={average.score} />}

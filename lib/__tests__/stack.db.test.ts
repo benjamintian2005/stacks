@@ -7,12 +7,14 @@ import { openLocalDb } from '@/lib/local-db';
 import { deleteExperience, logExperience, reactToExperience, type LogExperienceInput } from '@/lib/actions/experiences';
 import { placeExperience } from '@/lib/actions/matchups';
 import { setArea } from '@/lib/actions/profile';
+import { addWant, removeWant, type WantInput } from '@/lib/actions/wants';
 import { livesNear, peopleNear } from '@/lib/people';
 import { findPosts } from '@/lib/posts';
 import type { Reaction } from '@/lib/ranking';
 import { didKey } from '@/lib/suggest/verbs';
 import { popularThings, searchPeople } from '@/lib/search';
 import { averageOf, averages, completeThing, getThing, placesOf, recordOf, searchThings } from '@/lib/things';
+import { wantersOf, wantsOf } from '@/lib/wants';
 
 // The real server actions and migrations against a real, in-memory Postgres. Only sign-in, Next's
 // navigation and Wikipedia are stubbed.
@@ -35,6 +37,7 @@ beforeEach(async () => {
   wikipedia.mockReset().mockRejectedValue(new Error('offline'));
   await getDb().experience.deleteMany();
   await getDb().thing.deleteMany();
+  await getDb().want.deleteMany();
 });
 
 const entry = (title: string, reaction: Reaction, extra: Partial<LogExperienceInput> = {}): LogExperienceInput => ({
@@ -202,6 +205,58 @@ describe('things people do', () => {
   it('have a page before anybody did them, if we know them', async () => {
     expect(await getThing('did:karaoke', null)).toMatchObject({ title: 'karaoke', verb: 'sang' });
     expect(await getThing('did:something-unheard-of', null)).toBeNull();
+  });
+});
+
+describe('want to do', () => {
+  const want = (title: string, extra: Partial<WantInput> = {}): WantInput => ({ key: `did:${title}`, title, detail: '', verb: '', category: 'OTHER', location: null, ...extra });
+  const names = async (profileId = userId, viewer = userId) => (await wantsOf(profileId, viewer)).map(({ name, location, people, mine }) => [name, location, people, mine]);
+
+  it('keeps a list, once each, that others can see', async () => {
+    await as('other-user', () => logExperience(entry('skydiving', 'LIKED', { verb: 'went' })));
+    expect(await addWant(want('skydiving', { verb: 'went', location: 'Oahu' }))).toBeNull();
+    await addWant(want('skydiving'));
+    await addWant(want('built a treehouse'));
+    expect(await names()).toEqual([['Build a treehouse', null, 0, true], ['Skydiving', 'Oahu', 1, true]]);
+    expect(await names(userId, 'other-user')).toEqual([['Build a treehouse', null, 0, false], ['Skydiving', 'Oahu', 1, null]]);
+    // Wanting isn't doing.
+    expect((await averageOf('did:skydiving'))?.people).toBe(1);
+    expect(await averageOf('did:built-treehouse')).toBeNull();
+    await removeWant('did:built-treehouse');
+    expect(await names()).toEqual([['Skydiving', 'Oahu', 1, true]]);
+  });
+
+  it('crosses off what you did, and only yours', async () => {
+    const tour = { key: 'wikipedia:7', title: 'The Eras Tour', category: 'MUSIC' as const, verb: null };
+    for (const user of [userId, 'other-user']) await as(user, async () => { await addWant(want('skydiving')); await addWant(want('x', tour)); });
+    await logExperience(entry('Skydiving', 'LIKED', { verb: 'went' }));
+    expect((await wantsOf(userId, userId)).map(({ key }) => key)).toEqual(['wikipedia:7']);
+    // One night of the tour is the tour.
+    await logExperience(entry('The Eras Tour', 'LIKED', { thing: { key: 'wikipedia:7:2024-08-15', title: 'The Eras Tour', detail: '', date: '2024-08-15' } }));
+    expect(await names()).toEqual([]);
+    expect(await wantsOf('other-user', userId)).toHaveLength(2);
+  });
+
+  it('shows who else wants to, people you follow first, and what a post means to you', async () => {
+    for (const user of ['third-user', 'other-user']) await as(user, () => addWant(want('skydiving')));
+    await addWant(want('skydiving'));
+    expect((await wantsOf(userId, userId))[0].others).toBe(2);
+    expect((await wantsOf('other-user', userId))[0].others).toBe(1);
+    await removeWant('did:skydiving');
+    const all = await wantersOf('did:skydiving', ['third-user']);
+    expect([all.count, all.people.map(({ id }) => id)]).toEqual([2, ['third-user', 'other-user']]);
+    expect((await wantersOf('did:skydiving', [], ['other-user'])).count).toBe(1);
+    await as('other-user', async () => { await logExperience(entry('skydiving', 'LIKED')); await logExperience(entry('karaoke', 'LIKED')); });
+    await addWant(want('skydiving'));
+    expect((await findPosts(userId, {})).map((post) => [post.title, post.wanted])).toEqual([['karaoke', false], ['skydiving', true]]);
+    expect((await findPosts('other-user', {})).map((post) => post.wanted)).toEqual([null, null]);
+  });
+
+  it('refuses what is over or makes no sense', async () => {
+    expect((await addWant(want('x', { key: 'game:nba:1' })))?.error).toBe('That one is over');
+    expect((await addWant(want('🎉')))?.error).toBeTruthy();
+    expect(await getDb().want.count()).toBe(0);
+    expect(await getDb().thing.count()).toBe(0);
   });
 });
 

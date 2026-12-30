@@ -1,15 +1,17 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { MessageCircle, Users } from 'lucide-react';
+import { MessageCircle } from 'lucide-react';
 import Avatar from '@/components/Avatar';
 import FollowButton from '@/components/FollowButton';
 import LikeButton from '@/components/LikeButton';
 import Picture from '@/components/Picture';
 import Score from '@/components/Score';
+import WantButton from '@/components/WantButton';
 import { formatDay, timeAgo } from '@/lib/dates';
 import type { PostData } from '@/lib/posts';
 import { thingHref } from '@/lib/suggest/link';
 import { isActivity, sentence } from '@/lib/suggest/verbs';
+import { canStillDo, planName } from '@/lib/suggest/wish';
 
 const sameDay = (a: Date, b: Date) => a.toISOString().slice(0, 10) === b.toISOString().slice(0, 10);
 
@@ -97,7 +99,7 @@ export default function Post({
           </div>
         )}
 
-        <div className="-mb-2 -ml-2.5 mt-1 flex items-center gap-6 text-mute">
+        <div className="-mb-2 -ml-2.5 mt-1 flex items-center gap-3 text-mute">
           <span className="relative z-10">
             <LikeButton experienceId={post.id} initialCount={counts.likes} initialLiked={post.likes.length > 0} />
           </span>
@@ -105,6 +107,16 @@ export default function Post({
             <MessageCircle className="h-5 w-5" aria-hidden />
             {counts.comments > 0 && counts.comments}
           </Link>
+          {followFor === undefined && post.wanted !== null && post.catalogKey && canStillDo(post.catalogKey) && (
+            <span className="relative z-10">
+              <WantButton
+                small
+                initial={post.wanted}
+                name={planName(post.catalogKey, post.title)}
+                thing={{ key: post.catalogKey, title: post.title, detail: '', verb: post.verb, category: post.category, location: null }}
+              />
+            </span>
+          )}
           {canFollow ? (
             <span className="relative z-10 ml-auto">
               <FollowButton targetUserId={user.id} initialIsFollowing={user.followers.length > 0} small />
@@ -113,8 +125,7 @@ export default function Post({
             followFor === undefined &&
             post.others > 0 &&
             post.catalogKey && (
-              <Link href={thingHref(post.catalogKey)} className="relative z-10 ml-auto flex min-h-11 items-center gap-1.5 text-sm font-semibold">
-                <Users className="h-5 w-5" aria-hidden />
+              <Link href={thingHref(post.catalogKey)} className="relative z-10 ml-auto flex min-h-11 items-center text-right text-sm font-semibold">
                 {post.others === 1 ? '1 other did this' : `${post.others} others did this`}
               </Link>
             )

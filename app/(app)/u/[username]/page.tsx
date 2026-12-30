@@ -1,17 +1,20 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import AddWant from '@/components/AddWant';
 import Avatar from '@/components/Avatar';
 import EntryList from '@/components/EntryList';
 import FollowButton from '@/components/FollowButton';
 import Post from '@/components/Post';
 import Tabs from '@/components/Tabs';
+import WantRow from '@/components/WantRow';
 import { requireUserId } from '@/lib/auth';
 import { CATEGORIES, CATEGORY_LABEL, isCategory } from '@/lib/categories';
 import { getDb } from '@/lib/db';
 import { findPosts } from '@/lib/posts';
 import { bestFirst, entrySelect } from '@/lib/stack';
 import { picturesFor } from '@/lib/things';
+import { wantsOf } from '@/lib/wants';
 
 type Props = { params: Promise<{ username: string }>; searchParams: Promise<{ tab?: string; kind?: string }> };
 
@@ -69,11 +72,21 @@ export default async function ProfilePage({ params, searchParams }: Props) {
       <Tabs
         label="Profile"
         tabs={[
-          { href: base, label: 'Ranking', active: tab !== 'posts' },
+          { href: base, label: 'Ranking', active: tab !== 'posts' && tab !== 'want' },
           { href: `${base}?tab=posts`, label: 'Posts', active: tab === 'posts' },
+          { href: `${base}?tab=want`, label: 'Want to do', active: tab === 'want' },
         ]}
       />
-      {tab === 'posts' ? <Posts userId={userId} profileId={profile.id} /> : <Ranking profileId={profile.id} base={base} kind={kind} isMe={isMe} />}
+      {tab === 'posts' ? (
+        <Posts userId={userId} profileId={profile.id} />
+      ) : tab === 'want' ? (
+        <>
+          {isMe && <AddWant areaName={profile.areaName} />}
+          <Wants userId={userId} profileId={profile.id} isMe={isMe} />
+        </>
+      ) : (
+        <Ranking profileId={profile.id} base={base} kind={kind} isMe={isMe} />
+      )}
     </div>
   );
 }
@@ -92,6 +105,18 @@ const Empty = ({ isMe = false }: { isMe?: boolean }) => (
 async function Posts({ userId, profileId }: { userId: string; profileId: string }) {
   const posts = await findPosts(userId, { userId: profileId });
   return posts.length === 0 ? <Empty /> : posts.map((post) => <Post key={post.id} post={post} />);
+}
+
+async function Wants({ userId, profileId, isMe }: { userId: string; profileId: string; isMe: boolean }) {
+  const wants = await wantsOf(profileId, userId);
+  if (wants.length === 0) return <p className="p-4 text-lg">{isMe ? 'Nothing on your list yet. Add something above, or tap the bookmark on a post.' : 'Nothing on their list yet.'}</p>;
+  return (
+    <ul className="px-4 pb-6">
+      {wants.map((want) => (
+        <WantRow key={want.key} want={want} isMe={isMe} />
+      ))}
+    </ul>
+  );
 }
 
 async function Ranking({ profileId, base, kind, isMe }: { profileId: string; base: string; kind?: string; isMe: boolean }) {

@@ -1,12 +1,15 @@
+import { after } from 'next/server';
 import { getDb } from './db';
 import type { Prisma } from './generated/prisma';
 import { REACTIONS, type Reaction } from './ranking';
 import type { Category } from './categories';
 import { today } from './dates';
 import { activityByKey, searchActivities } from './suggest/activities';
+import { wholeTourKey } from './suggest/link';
 import { parseQuery } from './suggest/query';
 import { scoreText, words } from './suggest/text';
 import type { Suggestion } from './suggest/types';
+import { didKey, isActivity } from './suggest/verbs';
 import { pageToExperience } from './suggest/wikipedia';
 
 /** Something with a known identity, whether or not anybody has logged it yet. */
@@ -32,7 +35,6 @@ const thingSelect = {
 
 /** "wikipedia:123" is an article, "wikipedia:123:2025-05-09" one night of the tour that article is about. */
 const articleId = (key: string) => key.match(/^wikipedia:(\d+)(?::|$)/)?.[1] ?? null;
-export const wholeTourKey = (key: string) => key.match(/^(wikipedia:\d+):/)?.[1] ?? null;
 export const articleUrl = (key: string) => (articleId(key) ? `https://en.wikipedia.org/?curid=${articleId(key)}` : null);
 
 /** LIKE pattern for every single night of a tour. */
@@ -70,6 +72,19 @@ export async function completeThing(key: string): Promise<void> {
     // The page works without it, and the next visit tries again.
     console.warn('Could not look up', key, error);
   }
+}
+
+/**
+ * Makes sure there is a page for this and returns its key. The first one to bring it up sets it up; after that
+ * the row is only ever updated from Wikipedia. Things people do are named by their words, so those decide the
+ * page, whatever key the browser sent. Where someone went skydiving belongs to them, not to skydiving.
+ */
+export async function saveThing(thing: Omit<Thing, 'imageUrl' | 'about'>): Promise<string> {
+  const { title, category, verb } = thing;
+  const data = isActivity(thing.key) ? { key: didKey(title), title, category, verb } : { ...thing, verb: null };
+  await getDb().thing.createMany({ data: [data], skipDuplicates: true });
+  after(() => completeThing(data.key));
+  return data.key;
 }
 
 /** Our own list knows the common things people do, even before anybody has done them here. */

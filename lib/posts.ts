@@ -1,6 +1,7 @@
 import { getDb } from './db';
 import type { Prisma } from './generated/prisma';
 import { averages, picturesFor } from './things';
+import { wantsAmong } from './wants';
 
 const postSelect = (userId: string) =>
   ({
@@ -25,16 +26,19 @@ export type PostData = Prisma.ExperienceGetPayload<{ select: ReturnType<typeof p
   pictureUrl: string | null;
   /** How many other people did the same thing. */
   others: number;
+  /** Whether this is on your want to do list. Null when you did it yourself. */
+  wanted: boolean | null;
 };
 
 /** Posts for a feed, newest first, as `userId` sees them. */
 export async function findPosts(userId: string, where: Prisma.ExperienceWhereInput, take = 50): Promise<PostData[]> {
   const posts = await getDb().experience.findMany({ where, select: postSelect(userId), orderBy: { createdAt: 'desc' }, take });
   const keys = [...new Set(posts.flatMap((post) => post.catalogKey ?? []))];
-  const [pictures, counts] = await Promise.all([picturesFor(keys), averages(keys)]);
+  const [pictures, counts, wants] = await Promise.all([picturesFor(keys), averages(keys), wantsAmong(userId, keys)]);
   return posts.map((post) => ({
     ...post,
     pictureUrl: pictures.get(post.catalogKey ?? '') ?? null,
     others: Math.max(0, (counts.get(post.catalogKey ?? '')?.people ?? 1) - 1),
+    wanted: wants.get(post.catalogKey ?? '') ?? null,
   }));
 }

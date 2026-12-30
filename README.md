@@ -79,6 +79,10 @@ in `lib/db.ts`.
 - **Experiences** (`/thing/[key]`): one page each, with who did it, average scores (one vote per person), how many
   liked it, how often it won a matchup, and what people said. An activity has one page for the whole world, which you
   can narrow to a place. A game or concert night has its own, and concert nights also count towards their tour.
+- **Want to do** (a tab on every profile, `lib/wants.ts`): type a plan ("swim with manatees"), or tap the bookmark on a
+  post or "Want to do" on a page. Plans are put in the past tense first (`lib/suggest/wish.ts`), so "build a treehouse"
+  leads to the page of those who built one. Pages show who wants to do it, lists show how many others do, and logging
+  something takes it off your list.
 - **Search** (`/search`): what people did, people, and anything new to log. Typos are fine.
 - **Near you**: only for people who picked a city in Settings, and only shows others who did. The city's centre is
   stored rounded to about 10 km, and "near" means within about 50 miles.

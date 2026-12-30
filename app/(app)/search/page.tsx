@@ -29,7 +29,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
 
       {things.length > 0 && (
         <section className="mt-6">
-          <h2 className="title mb-1 text-2xl">{query ? 'People did this' : 'What people do most'}</h2>
+          <h2 className="title mb-1 text-2xl">{query ? 'Experiences' : 'What people do most'}</h2>
           {things.map((thing) => (
             <ThingRow key={thing.key} thing={thing} average={scores.get(thing.key)} />
           ))}

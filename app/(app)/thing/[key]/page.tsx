@@ -5,15 +5,18 @@ import Avatar from '@/components/Avatar';
 import Picture from '@/components/Picture';
 import Post from '@/components/Post';
 import Score from '@/components/Score';
+import WantButton from '@/components/WantButton';
 import { requireProfile } from '@/lib/auth';
 import { CATEGORY_LABEL } from '@/lib/categories';
 import { getDb } from '@/lib/db';
 import { followedBy, peopleNear } from '@/lib/people';
 import { findPosts } from '@/lib/posts';
 import { REACTION_LABEL, REACTIONS, type Reaction } from '@/lib/ranking';
-import { logHref, suggestionFromParams, thingHref } from '@/lib/suggest/link';
+import { logHref, suggestionFromParams, thingHref, wholeTourKey } from '@/lib/suggest/link';
 import { isActivity, nameOf, sentence } from '@/lib/suggest/verbs';
-import { articleUrl, averageOf, getThing, placesOf, recordOf, wholeTourKey, type Average, type Thing } from '@/lib/things';
+import { canStillDo, planName } from '@/lib/suggest/wish';
+import { articleUrl, averageOf, getThing, placesOf, recordOf, type Average, type Thing } from '@/lib/things';
+import { wantersOf, wantsAmong } from '@/lib/wants';
 
 type Props = { params: Promise<{ key: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -41,7 +44,7 @@ export default async function ThingPage({ params, searchParams }: Props) {
   const among = who === 'following' ? following : who === 'near' ? (near ?? []) : undefined;
   const part = { OR: [{ catalogKey: key }, { catalogKey: { startsWith: `${key}:` } }] };
 
-  const [everyone, followed, nearby, record, mine, posts, places] = await Promise.all([
+  const [everyone, followed, nearby, record, mine, posts, places, wanters, wants] = await Promise.all([
     averageOf(key),
     averageOf(key, following),
     near && averageOf(key, near),
@@ -53,6 +56,8 @@ export default async function ThingPage({ params, searchParams }: Props) {
       ...(place && { location: { startsWith: place, mode: 'insensitive' as const } }),
     }),
     isActivity(key) ? placesOf(key) : [],
+    wantersOf(key, following, among),
+    wantsAmong(profile.id, [key]),
   ]);
 
   const reacted = REACTIONS.reduce((sum, reaction) => sum + record.reactions[reaction], 0);
@@ -82,15 +87,7 @@ export default async function ThingPage({ params, searchParams }: Props) {
         </div>
 
         <p className="title mt-5 text-2xl">{everyone ? headcount(thing, everyone.people) : 'Nobody here has done this yet'}</p>
-        {faces.length > 0 && (
-          <div className="mt-2 flex -space-x-2">
-            {faces.map((user) => (
-              <Link key={user.id} href={`/u/${user.username}`} aria-label={user.displayName || user.username} className="rounded-full border-2 border-ground">
-                <Avatar person={user} />
-              </Link>
-            ))}
-          </div>
-        )}
+        <Faces people={faces} />
 
         <nav aria-label="Whose posts" className="mt-4 grid grid-cols-3 gap-2">
           <Tile label="Everyone" group={everyone} href={href({ who: 'everyone' })} active={who === 'everyone'} />
@@ -98,14 +95,19 @@ export default async function ThingPage({ params, searchParams }: Props) {
           <Tile label="Near you" group={nearby} href={near ? href({ who: 'near' }) : '/settings#city'} active={who === 'near'} empty={near ? undefined : 'Set your city'} />
         </nav>
 
-        <div className="mt-4 flex gap-2">
-          <Link href={logHref(thing)} className={`btn flex-1 ${mine ? 'btn-quiet' : 'btn-main'}`}>
+        <div className="mt-4 grid auto-cols-fr grid-flow-col gap-2">
+          <Link href={logHref(thing)} className={`btn px-2 text-center ${mine ? 'btn-quiet' : 'btn-main'}`}>
             {mine ? 'I did it again' : everyone ? 'I did this too' : 'I did this'}
           </Link>
           {mine && (
-            <Link href={`/experience/${mine.id}`} className="btn btn-main flex-1 text-center">
+            <Link href={`/experience/${mine.id}`} className="btn btn-main px-2 text-center">
               {mine.score === null ? 'See yours' : `You gave it ${mine.score.toFixed(1)}`}
             </Link>
+          )}
+          {!mine && canStillDo(key) && (
+            <div>
+              <WantButton initial={wants.get(key) === true} name={planName(key, thing.title)} thing={{ ...thing, location: null, detail: thing.detail.slice(0, 300) }} />
+            </div>
           )}
         </div>
         {tour && (
@@ -131,6 +133,13 @@ export default async function ThingPage({ params, searchParams }: Props) {
                 Picked over something else in {record.won} of {matchups} {matchups === 1 ? 'matchup' : 'matchups'}.
               </p>
             )}
+          </div>
+        )}
+
+        {wanters.count > 0 && (
+          <div className="mt-5">
+            <p className="font-bold">{wanters.count === 1 ? '1 person wants to do this' : `${wanters.count} people want to do this`}</p>
+            <Faces people={wanters.people} />
           </div>
         )}
 
@@ -173,6 +182,21 @@ export default async function ThingPage({ params, searchParams }: Props) {
           posts.map((post) => <Post key={post.id} post={post} followFor={profile.id} />)
         )}
       </div>
+    </div>
+  );
+}
+
+type Person = { id: string; username: string; displayName: string | null; avatarUrl: string | null };
+
+function Faces({ people }: { people: Person[] }) {
+  if (people.length === 0) return null;
+  return (
+    <div className="mt-2 flex -space-x-2">
+      {people.map((person) => (
+        <Link key={person.id} href={`/u/${person.username}`} aria-label={person.displayName || person.username} className="rounded-full border-2 border-ground">
+          <Avatar person={person} />
+        </Link>
+      ))}
     </div>
   );
 }
