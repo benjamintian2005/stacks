@@ -5,12 +5,14 @@ import ChangeReaction from '@/components/ChangeReaction';
 import Comments from '@/components/Comments';
 import DeleteExperienceButton from '@/components/DeleteExperienceButton';
 import Post from '@/components/Post';
+import SafetyMenu from '@/components/SafetyMenu';
 import ShareButton from '@/components/ShareButton';
 import { requireUserId } from '@/lib/auth';
 import { timeAgo } from '@/lib/dates';
 import { getDb } from '@/lib/db';
 import { realMentions } from '@/lib/people';
 import { findPosts } from '@/lib/posts';
+import { visibleTo } from '@/lib/safety';
 import { thingHref } from '@/lib/suggest/link';
 import { nameOf } from '@/lib/suggest/verbs';
 
@@ -28,6 +30,7 @@ export default async function ExperiencePage({ params }: { params: Promise<{ exp
         rankOrder: true,
         _count: { select: { wins: true, losses: true } },
         comments: {
+          where: { user: visibleTo(userId) },
           select: { id: true, text: true, createdAt: true, user: { select: { id: true, username: true, displayName: true, avatarUrl: true } } },
           orderBy: { createdAt: 'asc' },
         },
@@ -74,6 +77,7 @@ export default async function ExperiencePage({ params }: { params: Promise<{ exp
           <ShareButton path={`/experience/${post.id}`} title={`${post.user.displayName || post.user.username}: ${nameOf(post.catalogKey, post.title)}`} className="btn btn-quiet min-h-11 px-4 text-sm">
             Share
           </ShareButton>
+          {!isMine && <SafetyMenu kind="POST" targetId={post.id} person={{ id: post.user.id, username: post.user.username }} leave className="btn btn-quiet min-h-11 px-3" />}
         </div>
       </div>
 

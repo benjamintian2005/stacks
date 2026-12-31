@@ -125,7 +125,7 @@ export async function getThing(key: string, fromLink: Suggestion | null): Promis
   };
 }
 
-/** Head counts and average scores by key. Everyone counts once, however often they logged it. `among` limits it to those people. */
+/** Head counts and average scores by key. Everyone counts once, however often they logged it, unless they are suspended. `among` limits it to those people. */
 export async function averages(keys: string[], among?: string[]): Promise<Map<string, Average>> {
   if (keys.length === 0 || among?.length === 0) return new Map();
   const people = among ?? null;
@@ -133,7 +133,7 @@ export async function averages(keys: string[], among?: string[]): Promise<Map<st
     SELECT key, count(*)::int AS people, round(avg(score)::numeric, 1)::float8 AS score
     FROM (
       SELECT e."catalogKey" AS key, avg(e."score") AS score
-      FROM "Experience" e
+      FROM "Experience" e JOIN "Profile" p ON p."id" = e."userId" AND p."suspendedAt" IS NULL
       WHERE e."catalogKey" = ANY(${keys}::text[]) AND (${people}::text[] IS NULL OR e."userId" = ANY(${people}::text[]))
       GROUP BY e."catalogKey", e."userId"
     ) AS one_each
@@ -152,7 +152,7 @@ export async function averageOf(key: string, among?: string[]): Promise<Average 
   const people = among ?? null;
   const [row] = await getDb().$queryRaw<{ people: number; score: number | null }[]>`
     SELECT count(*)::int AS people, round(avg(score)::numeric, 1)::float8 AS score
-    FROM (SELECT avg(e."score") AS score FROM "Experience" e WHERE (e."catalogKey" = ${key} OR e."catalogKey" LIKE ${nights}) AND (${people}::text[] IS NULL OR e."userId" = ANY(${people}::text[])) GROUP BY e."userId") AS one_each`;
+    FROM (SELECT avg(e."score") AS score FROM "Experience" e JOIN "Profile" p ON p."id" = e."userId" AND p."suspendedAt" IS NULL WHERE (e."catalogKey" = ${key} OR e."catalogKey" LIKE ${nights}) AND (${people}::text[] IS NULL OR e."userId" = ANY(${people}::text[])) GROUP BY e."userId") AS one_each`;
   return row && row.people > 0 ? { people: row.people, score: row.score } : null;
 }
 
@@ -163,12 +163,12 @@ export async function recordOf(key: string): Promise<TrackRecord> {
   const nights = nightsOf(key);
   const [reactions, [matchups]] = await Promise.all([
     getDb().$queryRaw<{ reaction: Reaction; count: number }[]>`
-      SELECT e."reaction"::text AS reaction, count(*)::int AS count FROM "Experience" e
+      SELECT e."reaction"::text AS reaction, count(*)::int AS count FROM "Experience" e JOIN "Profile" p ON p."id" = e."userId" AND p."suspendedAt" IS NULL
       WHERE (e."catalogKey" = ${key} OR e."catalogKey" LIKE ${nights}) AND e."reaction" IS NOT NULL GROUP BY e."reaction"`,
     getDb().$queryRaw<{ won: number; lost: number }[]>`
       SELECT
-        (SELECT count(*)::int FROM "Matchup" m JOIN "Experience" e ON e."id" = m."winnerId" WHERE (e."catalogKey" = ${key} OR e."catalogKey" LIKE ${nights})) AS won,
-        (SELECT count(*)::int FROM "Matchup" m JOIN "Experience" e ON e."id" = m."loserId" WHERE (e."catalogKey" = ${key} OR e."catalogKey" LIKE ${nights})) AS lost`,
+        (SELECT count(*)::int FROM "Matchup" m JOIN "Experience" e ON e."id" = m."winnerId" JOIN "Profile" p ON p."id" = e."userId" AND p."suspendedAt" IS NULL WHERE (e."catalogKey" = ${key} OR e."catalogKey" LIKE ${nights})) AS won,
+        (SELECT count(*)::int FROM "Matchup" m JOIN "Experience" e ON e."id" = m."loserId" JOIN "Profile" p ON p."id" = e."userId" AND p."suspendedAt" IS NULL WHERE (e."catalogKey" = ${key} OR e."catalogKey" LIKE ${nights})) AS lost`,
   ]);
   const counts = Object.fromEntries(REACTIONS.map((r) => [r, reactions.find((row) => row.reaction === r)?.count ?? 0]));
   return { reactions: counts as Record<Reaction, number>, ...matchups };
@@ -213,7 +213,7 @@ export async function searchThings(query: string, limit = 8): Promise<{ thing: T
 export async function placesOf(key: string, limit = 8): Promise<{ place: string; people: number }[]> {
   return getDb().$queryRaw<{ place: string; people: number }[]>`
     SELECT max(trim(split_part("location", ',', 1))) AS place, count(DISTINCT "userId")::int AS people
-    FROM "Experience" WHERE "catalogKey" = ${key} AND trim("location") <> ''
+    FROM "Experience" e JOIN "Profile" p ON p."id" = e."userId" AND p."suspendedAt" IS NULL WHERE "catalogKey" = ${key} AND trim("location") <> ''
     GROUP BY lower(trim(split_part("location", ',', 1)))
     ORDER BY people DESC, place LIMIT ${limit}`;
 }

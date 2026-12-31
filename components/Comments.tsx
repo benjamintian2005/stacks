@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Avatar from '@/components/Avatar';
 import MentionField from '@/components/MentionField';
 import RichText from '@/components/RichText';
+import SafetyMenu from '@/components/SafetyMenu';
 import { addComment, deleteComment } from '@/lib/actions/comments';
 
 export type CommentData = {
@@ -79,6 +80,7 @@ export default function Comments({ experienceId, comments, me, isMine, mentions 
                     Delete
                   </button>
                 )}
+                {comment.user.id !== me && <SafetyMenu kind="COMMENT" targetId={comment.id} person={{ id: comment.user.id, username: comment.user.username }} />}
               </div>
             </div>
           </li>

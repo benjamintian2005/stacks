@@ -56,7 +56,7 @@ export default async function ThingPage({ params, searchParams }: Props) {
       ...(place && { location: { startsWith: place, mode: 'insensitive' as const } }),
     }),
     isActivity(key) ? placesOf(key) : [],
-    wantersOf(key, following, among),
+    wantersOf(key, profile.id, following, among),
     wantsAmong(profile.id, [key]),
   ]);
 

@@ -5,13 +5,14 @@ import PersonRow from '@/components/PersonRow';
 import { requireUserId } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { likersOf } from '@/lib/people';
+import { visibleTo } from '@/lib/safety';
 
 export const metadata: Metadata = { title: 'Likes' };
 
 export default async function LikesPage({ params }: { params: Promise<{ experienceId: string }> }) {
   const { experienceId } = await params;
   const userId = await requireUserId();
-  const [post, people] = await Promise.all([getDb().experience.findUnique({ where: { id: experienceId }, select: { id: true } }), likersOf(experienceId, userId)]);
+  const [post, people] = await Promise.all([getDb().experience.findFirst({ where: { id: experienceId, user: visibleTo(userId) }, select: { id: true } }), likersOf(experienceId, userId)]);
   if (!post) notFound();
 
   return (

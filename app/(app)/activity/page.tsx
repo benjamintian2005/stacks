@@ -7,6 +7,7 @@ import ShareButton from '@/components/ShareButton';
 import { requireProfile } from '@/lib/auth';
 import { timeAgo } from '@/lib/dates';
 import { notificationsOf, type NotificationData } from '@/lib/notifications';
+import { countCases } from '@/lib/safety';
 import { isActivity, nameOf, sentence } from '@/lib/suggest/verbs';
 
 export const metadata: Metadata = { title: 'Activity' };
@@ -32,13 +33,18 @@ function story({ type, experience }: NotificationData): string {
 
 export default async function ActivityPage() {
   const me = await requireProfile();
-  const notifications = await notificationsOf(me.id);
+  const [notifications, cases, newCases] = await Promise.all([notificationsOf(me.id), me.isModerator ? countCases() : 0, me.isModerator ? countCases(me.activitySeenAt) : 0]);
   const isNew = ({ createdAt }: NotificationData) => createdAt > me.activitySeenAt;
 
   return (
     <div className="mx-auto max-w-[40rem] sm:border-x sm:border-line">
       <h1 className="title border-b border-line p-4 text-4xl">Activity</h1>
-      {notifications.some(isNew) && <MarkActivitySeen />}
+      {(newCases > 0 || notifications.some(isNew)) && <MarkActivitySeen />}
+      {cases > 0 && (
+        <Link href="/reports" className="flex min-h-14 items-center border-b border-line px-4 font-bold underline underline-offset-4">
+          {cases === 1 ? '1 report to look at' : `${cases} reports to look at`}
+        </Link>
+      )}
       <ul>
         {notifications.map((notification) => {
           const { id, actor, type, experience, comment } = notification;

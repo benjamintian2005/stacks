@@ -4,12 +4,14 @@ import { revalidatePath } from 'next/cache';
 import { requireUserId } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { notify } from '@/lib/notifications';
+import { visibleAmong } from '@/lib/safety';
 
 export async function followUser(targetUserId: string): Promise<void> {
   const userId = await requireUserId();
   if (userId === targetUserId) return;
 
   await getDb().$transaction(async (tx) => {
+    if ((await visibleAmong(tx, userId, [targetUserId])).length === 0) return;
     const { count } = await tx.follow.createMany({ data: [{ followerId: userId, followingId: targetUserId }], skipDuplicates: true });
     if (count > 0) await notify(tx, { type: 'FOLLOWED', actorId: userId }, [targetUserId]);
   });

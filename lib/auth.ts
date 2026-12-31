@@ -23,9 +23,15 @@ export async function accountPicture(): Promise<string | null> {
   return user?.hasImage && new URL(user.imageUrl).hostname === 'img.clerk.com' ? user.imageUrl : null;
 }
 
+/** Whoever is signed in, unless they are suspended. For routes, which answer instead of redirecting. */
+export async function getActiveUserId(): Promise<string | null> {
+  return (await getCurrentProfile())?.suspendedAt ? null : getCurrentUserId();
+}
+
 export async function requireUserId(): Promise<string> {
   const userId = await getCurrentUserId();
   if (!userId) redirect('/sign-in');
+  if (!(await getActiveUserId())) redirect('/suspended');
   return userId;
 }
 
@@ -33,5 +39,6 @@ export async function requireUserId(): Promise<string> {
 export async function requireProfile() {
   const profile = await getCurrentProfile();
   if (!profile) redirect('/welcome');
+  if (profile.suspendedAt) redirect('/suspended');
   return profile;
 }

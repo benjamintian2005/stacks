@@ -158,10 +158,10 @@ describe('profiles', () => {
 
   it('keep a name, bio and link', async () => {
     expect(await updateProfile({ displayName: ' Ben ', bio: 'Hi @sam_x', website: 'example.com' })).toEqual({});
-    expect(await findProfile('ME_X')).toMatchObject({ displayName: 'Ben', bio: 'Hi @sam_x', website: 'https://example.com/' });
+    expect(await findProfile('ME_X', 'me')).toMatchObject({ displayName: 'Ben', bio: 'Hi @sam_x', website: 'https://example.com/' });
     expect((await updateProfile({ displayName: '', bio: '', website: 'javascript:alert(1)' })).error).toBeTruthy();
     expect(await updateProfile({ displayName: '', bio: '', website: '' })).toEqual({});
-    expect(await findProfile('me_x')).toMatchObject({ displayName: null, bio: null, website: null });
+    expect(await findProfile('me_x', 'me')).toMatchObject({ displayName: null, bio: null, website: null });
   });
 
   it('take only your own pictures, and clean up the old one', async () => {
@@ -181,23 +181,23 @@ describe('profiles', () => {
     expect((await as('new', () => createProfile({ username: 'SAM_X', picture: null }))).error).toBe('That username is already taken');
     await expect(getDb().profile.create({ data: { id: 'new', username: 'SAM_X' } })).rejects.toThrow();
     await as('new', () => createProfile({ username: 'Newbie', picture: 'account' }));
-    expect(await findProfile('newbie')).toMatchObject({ username: 'Newbie', avatarUrl: 'https://img.clerk.com/x' });
+    expect(await findProfile('newbie', 'me')).toMatchObject({ username: 'Newbie', avatarUrl: 'https://img.clerk.com/x' });
     await as('new2', () => createProfile({ username: 'newer', picture: mine }));
-    expect((await findProfile('newer'))?.avatarUrl).toBeNull();
+    expect((await findProfile('newer', 'me'))?.avatarUrl).toBeNull();
   });
 
   it("aren't mixed up with ones that look alike", async () => {
     // To a database, "_" can mean "any letter".
     await getDb().profile.deleteMany({ where: { id: 'sam' } });
     await getDb().profile.create({ data: { id: 'other', username: 'samax' } });
-    expect(await findProfile('sam_x')).toBeNull();
-    expect(await findProfile('%')).toBeNull();
-    expect((await findProfile('SAMAX'))?.id).toBe('other');
+    expect(await findProfile('sam_x', 'me')).toBeNull();
+    expect(await findProfile('%', 'me')).toBeNull();
+    expect((await findProfile('SAMAX', 'me'))?.id).toBe('other');
     const id = await post('me', 'skydiving', { description: 'with @sam_x' });
     expect(await news('other')).toEqual([]);
     expect((await findPosts('me', { id }))[0].mentions).toEqual([]);
     await as('new', () => createProfile({ username: 'sam_x', picture: null }));
-    expect((await findProfile('Sam_X'))?.id).toBe('new');
+    expect((await findProfile('Sam_X', 'me'))?.id).toBe('new');
   });
 
   it('are found with the people you follow first', async () => {

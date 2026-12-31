@@ -3,20 +3,24 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CalendarDays, Link2, MapPin } from 'lucide-react';
+import ActionButton from '@/components/ActionButton';
 import AddWant from '@/components/AddWant';
 import Avatar, { personColor } from '@/components/Avatar';
 import EntryList from '@/components/EntryList';
 import FollowButton from '@/components/FollowButton';
 import Post from '@/components/Post';
 import RichText from '@/components/RichText';
+import SafetyMenu from '@/components/SafetyMenu';
 import ShareButton from '@/components/ShareButton';
 import Tabs from '@/components/Tabs';
 import WantRow from '@/components/WantRow';
+import { unblockPerson } from '@/lib/actions/safety';
 import { requireUserId } from '@/lib/auth';
 import { CATEGORIES, CATEGORY_LABEL, isCategory } from '@/lib/categories';
 import { getDb } from '@/lib/db';
 import { findProfile, realMentions } from '@/lib/people';
 import { findPosts } from '@/lib/posts';
+import { visibleTo } from '@/lib/safety';
 import { bestFirst, entrySelect } from '@/lib/stack';
 import { picturesFor } from '@/lib/things';
 import { wantsOf } from '@/lib/wants';
@@ -33,17 +37,31 @@ export default async function ProfilePage({ params, searchParams }: Props) {
   const { username } = await params;
   const { tab, kind } = await searchParams;
   const userId = await requireUserId();
-  const profile = await findProfile(username);
+  const profile = await findProfile(username, userId);
   if (!profile) notFound();
 
   const isMe = profile.id === userId;
   const base = `/u/${profile.username}`;
   const name = profile.displayName || profile.username;
+  if (profile.isBlocked)
+    return (
+      <div className="page">
+        <h1 className="title text-3xl">You blocked @{profile.username}</h1>
+        <p className="mt-2 text-lg">You don&apos;t see each other&apos;s profile, posts or comments.</p>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <ActionButton action={unblockPerson.bind(null, profile.id)} className="btn btn-main">
+            Unblock
+          </ActionButton>
+          <SafetyMenu kind="PERSON" targetId={profile.id} person={{ id: profile.id, username: profile.username }} isBlocked className="btn btn-quiet px-3" />
+        </div>
+      </div>
+    );
+
   const between = (followerId: string, followingId: string) => (isMe ? null : getDb().follow.findUnique({ where: { followerId_followingId: { followerId, followingId } } }));
   const [stacked, following, followers, isFollowed, followsYou, mentions] = await Promise.all([
     getDb().experience.count({ where: { userId: profile.id } }),
-    getDb().follow.count({ where: { followerId: profile.id } }),
-    getDb().follow.count({ where: { followingId: profile.id } }),
+    getDb().follow.count({ where: { followerId: profile.id, following: visibleTo(userId) } }),
+    getDb().follow.count({ where: { followingId: profile.id, follower: visibleTo(userId) } }),
     between(userId, profile.id),
     between(profile.id, userId),
     realMentions([profile.bio]),
@@ -72,6 +90,7 @@ export default async function ProfilePage({ params, searchParams }: Props) {
             <ShareButton path={base} title={`${name} on Stacks`} className="btn btn-quiet min-h-11 px-3">
               <span className="sr-only">Share this profile</span>
             </ShareButton>
+            {!isMe && <SafetyMenu kind="PERSON" targetId={profile.id} person={{ id: profile.id, username: profile.username }} className="btn btn-quiet min-h-11 px-3" />}
           </div>
         </div>
         <h1 className="title mt-2 text-3xl">{name}</h1>

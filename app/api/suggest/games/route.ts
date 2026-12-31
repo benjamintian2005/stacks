@@ -1,6 +1,6 @@
 import { unstable_cache } from 'next/cache';
 import { NextResponse, type NextRequest } from 'next/server';
-import { getCurrentUserId } from '@/lib/auth';
+import { getActiveUserId } from '@/lib/auth';
 import { loadSeason, searchGames, type LoadSeason } from '@/lib/suggest/games';
 import type { Suggestion } from '@/lib/suggest/types';
 
@@ -13,7 +13,7 @@ const loadSeasonCached: LoadSeason = (request) => {
 };
 
 export async function GET(request: NextRequest): Promise<NextResponse<Suggestion[] | { error: string }>> {
-  if (!(await getCurrentUserId())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!(await getActiveUserId())) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const query = (request.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 120);
   // The user's own calendar day, for "last night".

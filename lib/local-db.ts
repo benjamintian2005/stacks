@@ -23,8 +23,8 @@ export async function openLocalDb(dataDir = path.join(process.cwd(), LOCAL_DIR, 
   const db = new PrismaClient({ adapter: new PrismaPGlite(pg) });
   await db.profile.upsert({
     where: { id: LOCAL_USER_ID },
-    update: {},
-    create: { id: LOCAL_USER_ID, username: 'me', displayName: 'Me' },
+    update: { isModerator: true },
+    create: { id: LOCAL_USER_ID, username: 'me', displayName: 'Me', isModerator: true },
   });
   return db;
 }

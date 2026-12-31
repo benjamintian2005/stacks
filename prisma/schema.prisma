@@ -33,9 +33,9 @@ enum Reaction {
 
 /// Keyed by Clerk user id — no separate "account" model needed.
 model Profile {
-  id             String   @id
+  id             String    @id
   /// Also unique without looking at capitals, see the "social" migration.
-  username       String   @unique
+  username       String    @unique
   displayName    String?
   bio            String?
   /// Always a full http(s) address.
@@ -43,13 +43,17 @@ model Profile {
   avatarUrl      String?
   bannerUrl      String?
   /// Notifications newer than this are new.
-  activitySeenAt DateTime @default(now())
+  activitySeenAt DateTime  @default(now())
   /// A city the user picked, to find people nearby. Its centre, rounded to about 10 km, never a street address.
   areaName       String?
   areaLat        Float?
   areaLng        Float?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  /// Looks at reports, and can delete posts and comments and suspend people. Only ever set in the database.
+  isModerator    Boolean   @default(false)
+  /// Nobody sees them and they can't do anything, until this is empty again.
+  suspendedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   experiences    Experience[]
   matchups       Matchup[]
@@ -61,6 +65,10 @@ model Profile {
   caused         Notification[]  @relation("Actor")
   following      Follow[]        @relation("Follower")
   followers      Follow[]        @relation("Following")
+  blocks         Block[]         @relation("Blocker")
+  blockedBy      Block[]         @relation("Blocked")
+  reports        Report[]        @relation("Reporter")
+  reportedIn     Report[]        @relation("Reported")
 
   @@index([areaLat, areaLng])
 }
@@ -183,6 +191,57 @@ model Follow {
 
   @@id([followerId, followingId])
   @@index([followingId])
+}
+
+/// The two don't see each other anywhere. Read through `visibleTo` in lib/safety.ts.
+model Block {
+  blockerId String
+  blocker   Profile  @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId String
+  blocked   Profile  @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+}
+
+enum ReportKind {
+  POST
+  COMMENT
+  PERSON
+}
+
+enum ReportReason {
+  SPAM
+  HARASSMENT
+  HARMFUL
+  IMPERSONATION
+  OTHER
+}
+
+/// Somebody thinks this doesn't belong here. One per person and target: reporting again replaces it.
+model Report {
+  id         String       @id @default(cuid())
+  reporterId String
+  reporter   Profile      @relation("Reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  /// Who made what was reported.
+  personId   String
+  person     Profile      @relation("Reported", fields: [personId], references: [id], onDelete: Cascade)
+  kind       ReportKind
+  /// The post, comment or person. Not a foreign key: deleting a post doesn't get anyone out of a report.
+  targetId   String
+  reason     ReportReason
+  note       String?
+  /// What it said when it was reported. It may be edited or deleted since.
+  quote      String
+  createdAt  DateTime     @default(now())
+  /// When a moderator dealt with it.
+  resolvedAt DateTime?
+
+  @@unique([reporterId, kind, targetId])
+  @@index([kind, targetId])
+  @@index([personId])
+  @@index([resolvedAt, createdAt])
 }
 
 model ActivityEvent {

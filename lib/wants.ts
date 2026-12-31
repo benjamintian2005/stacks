@@ -1,5 +1,6 @@
 import type { Category } from './categories';
 import { getDb } from './db';
+import { visibleTo } from './safety';
 import { averages } from './things';
 import { planName } from './suggest/wish';
 
@@ -41,7 +42,7 @@ export async function wantsOf(profileId: string, viewerId: string): Promise<Want
     getDb().thing.findMany({ where: { key: { in: keys } }, select: { key: true, title: true, detail: true, verb: true, category: true, imageUrl: true } }),
     averages(keys),
     wantsAmong(viewerId, keys),
-    getDb().want.groupBy({ by: ['key'], where: { key: { in: keys }, userId: { notIn: [profileId, viewerId] } }, _count: true }),
+    getDb().want.groupBy({ by: ['key'], where: { key: { in: keys }, userId: { notIn: [profileId, viewerId] }, user: visibleTo(viewerId) }, _count: true }),
   ]);
   const alsoWant = new Map(others.map(({ key, _count }) => [key, _count]));
   const byKey = new Map(things.map((thing) => [thing.key, thing]));
@@ -51,9 +52,9 @@ export async function wantsOf(profileId: string, viewerId: string): Promise<Want
   });
 }
 
-/** Who wants to do this, the people you follow first. */
-export async function wantersOf(key: string, following: string[], among?: string[]) {
-  const where = { key, ...(among && { userId: { in: among } }) };
+/** Who wants to do this, the people you follow first, as `viewer` sees them. */
+export async function wantersOf(key: string, viewer: string, following: string[], among?: string[]) {
+  const where = { key, user: visibleTo(viewer), ...(among && { userId: { in: among } }) };
   const user = { select: { id: true, username: true, displayName: true, avatarUrl: true } };
   const [count, followed, newest] = await Promise.all([
     getDb().want.count({ where }),

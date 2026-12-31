@@ -93,7 +93,7 @@ in `lib/db.ts`.
 - **Search** (`/search`): what people did, people, and anything new to stack. Typos are fine.
 - **Near you**: only for people who picked a city in Settings, and only shows others who did. The city's centre is
   stored rounded to about 10 km, and "near" means within about 50 miles.
-- **Everything is public** to anyone signed in, whatever you type.
+- **Everything is public** to anyone signed in, whatever you type, except between people who blocked each other.
 - **Profiles** (`/u/[username]`): a picture and cover you can move and zoom before saving, a bio, a link, a city,
   followers and following, then the ranking (best first), posts and want to do list. Capitals in a username don't matter,
   in links or when somebody picks one.
@@ -102,6 +102,16 @@ in `lib/db.ts`.
 - **Activity** (`/activity`, `lib/notifications.ts`): who liked, commented, mentioned you, followed you, or did something
   you did. That last one goes to everybody who did it while they are 20 or fewer, and after that only to those who follow
   the person. Taking back a like or a follow takes back its line too.
+- **Blocking**: the "…" on a profile, post or comment. The two stop seeing each other's profile, posts, comments, likes and
+  mentions, and stop following each other. What the blocked person left under your posts is deleted, because everybody else
+  would still see it. They aren't told. Undo it under Edit profile. Totals like "12 people went skydiving" still count both.
+  Every query that shows people has to use `visibleTo` in `lib/safety.ts`.
+- **Reporting**: in the same menu. Reports keep what it said at the time, so editing or deleting it doesn't help. Moderators
+  find them under Activity (`/reports`) and can delete a post or comment, suspend the person, or let it be. Nobody sees a
+  suspended person or anything they made, and they can't use Stacks until they are let back in. Moderators are people
+  with `isModerator` in the `Profile` table. There is no button for that. The migration that added it made the first person to
+  join one; on a new database, set it yourself after signing up:
+  `UPDATE "Profile" SET "isModerator" = true WHERE "username" = '…';`
 - **Where matches come from** (`lib/suggest`): things you or anyone else stacked before; every men's World Cup match since 1990
   ([openfootball](https://github.com/openfootball/worldcup.json), public domain, stored in this repo); and these
   free services that need no key:

@@ -24,8 +24,8 @@ export async function searchPeople(userId: string, query: string, take = 10): Pr
 /** What most people logged, for the search page before anything is typed. */
 export async function popularThings(limit = 10): Promise<Thing[]> {
   const top = await getDb().$queryRaw<{ key: string }[]>`
-    SELECT "catalogKey" AS key FROM "Experience" WHERE "catalogKey" IS NOT NULL
-    GROUP BY "catalogKey" ORDER BY count(DISTINCT "userId") DESC, max("createdAt") DESC LIMIT ${limit}`;
+    SELECT "catalogKey" AS key FROM "Experience" e JOIN "Profile" p ON p."id" = e."userId" AND p."suspendedAt" IS NULL
+    WHERE "catalogKey" IS NOT NULL GROUP BY "catalogKey" ORDER BY count(DISTINCT "userId") DESC, max(e."createdAt") DESC LIMIT ${limit}`;
   const things = await getDb().thing.findMany({ where: { key: { in: top.map(({ key }) => key) } } });
   return top.flatMap(({ key }) => things.find((thing) => thing.key === key) ?? []);
 }

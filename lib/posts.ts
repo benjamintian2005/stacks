@@ -1,6 +1,7 @@
 import { getDb } from './db';
 import type { Prisma } from './generated/prisma';
 import { realMentions } from './people';
+import { visibleTo } from './safety';
 import { averages, picturesFor } from './things';
 import { wantsAmong } from './wants';
 
@@ -20,7 +21,7 @@ const postSelect = (userId: string) =>
     photos: { select: { id: true, url: true }, orderBy: { position: 'asc' } },
     user: { select: { id: true, username: true, displayName: true, avatarUrl: true, followers: { where: { followerId: userId }, select: { followerId: true } } } },
     likes: { where: { userId }, select: { userId: true } },
-    _count: { select: { likes: true, comments: true } },
+    _count: { select: { likes: { where: { user: visibleTo(userId) } }, comments: { where: { user: visibleTo(userId) } } } },
   }) satisfies Prisma.ExperienceSelect;
 
 export type PostData = Prisma.ExperienceGetPayload<{ select: ReturnType<typeof postSelect> }> & {
@@ -33,9 +34,9 @@ export type PostData = Prisma.ExperienceGetPayload<{ select: ReturnType<typeof p
   mentions: string[];
 };
 
-/** Posts for a feed, newest first, as `userId` sees them. */
+/** Posts for a feed, newest first, as `userId` sees them: without anybody they blocked, or who blocked them. */
 export async function findPosts(userId: string, where: Prisma.ExperienceWhereInput, take = 50): Promise<PostData[]> {
-  const posts = await getDb().experience.findMany({ where, select: postSelect(userId), orderBy: { createdAt: 'desc' }, take });
+  const posts = await getDb().experience.findMany({ where: { AND: [where, { user: visibleTo(userId) }] }, select: postSelect(userId), orderBy: { createdAt: 'desc' }, take });
   const keys = [...new Set(posts.flatMap((post) => post.catalogKey ?? []))];
   const [pictures, counts, wants, mentions] = await Promise.all([picturesFor(keys), averages(keys), wantsAmong(userId, keys), realMentions(posts.map((post) => post.description))]);
   return posts.map((post) => ({

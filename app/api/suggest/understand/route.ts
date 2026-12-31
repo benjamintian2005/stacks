@@ -2,7 +2,7 @@ import { unstable_cache } from 'next/cache';
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { AI_MODELS, aiToken, askAi } from '@/lib/ai';
-import { getCurrentUserId } from '@/lib/auth';
+import { getActiveUserId } from '@/lib/auth';
 import { CATEGORIES } from '@/lib/categories';
 import { getDb } from '@/lib/db';
 import { activityCalled } from '@/lib/suggest/activities';
@@ -39,7 +39,7 @@ async function underItsUsualName(reading: Reading): Promise<Reading> {
 
 /** What did they do? Null whenever the AI can't say, and the form carries on without it. */
 export async function POST(request: NextRequest): Promise<NextResponse<Reading | null | { error: string }>> {
-  const userId = await getCurrentUserId();
+  const userId = await getActiveUserId();
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: 'Bad request' }, { status: 400 });

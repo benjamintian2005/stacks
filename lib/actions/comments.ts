@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { requireUserId } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { mentionedPeople, notify } from '@/lib/notifications';
+import { visibleTo } from '@/lib/safety';
 
 const commentSchema = z.object({ experienceId: z.string().min(1), text: z.string().trim().min(1, 'Say something first').max(2000, 'That comment is too long') });
 
@@ -15,7 +16,7 @@ export async function addComment(input: z.infer<typeof commentSchema>): Promise<
   const { experienceId, text } = parsed.data;
 
   const isDone = await getDb().$transaction(async (tx) => {
-    const experience = await tx.experience.findUnique({ where: { id: experienceId }, select: { userId: true } });
+    const experience = await tx.experience.findFirst({ where: { id: experienceId, user: visibleTo(userId) }, select: { userId: true } });
     if (!experience) return false;
     const { id: commentId } = await tx.comment.create({ data: { userId, experienceId, text } });
     await notify(tx, { type: 'COMMENTED', actorId: userId, experienceId, commentId }, [experience.userId]);

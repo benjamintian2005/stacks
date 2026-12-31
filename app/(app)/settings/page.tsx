@@ -1,11 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { UserButton } from '@clerk/nextjs';
+import ActionButton from '@/components/ActionButton';
 import AreaPicker from '@/components/AreaPicker';
+import PersonLine from '@/components/PersonLine';
 import ProfilePictures from '@/components/ProfilePictures';
 import SettingsForm from '@/components/SettingsForm';
+import { unblockPerson } from '@/lib/actions/safety';
 import { requireProfile } from '@/lib/auth';
 import { isLocalMode } from '@/lib/local-mode';
+import { blockedBy, countCases } from '@/lib/safety';
 import { ownFolder } from '@/lib/uploads';
 import { websiteLabel } from '@/lib/website';
 
@@ -13,6 +17,7 @@ export const metadata: Metadata = { title: 'Edit profile' };
 
 export default async function SettingsPage() {
   const profile = await requireProfile();
+  const [blocked, cases] = await Promise.all([blockedBy(profile.id), profile.isModerator ? countCases() : 0]);
 
   return (
     <div className="page">
@@ -29,6 +34,29 @@ export default async function SettingsPage() {
       <section id="city" className="mt-8 border-t border-line pt-6">
         <AreaPicker current={profile.areaName} />
       </section>
+      {blocked.length > 0 && (
+        <section className="mt-8 border-t border-line pt-6">
+          <h2 className="font-bold">People you blocked</h2>
+          <ul>
+            {blocked.map((person) => (
+              <PersonLine key={person.id} person={person}>
+                <ActionButton action={unblockPerson.bind(null, person.id)}>
+                  Unblock<span className="sr-only"> @{person.username}</span>
+                </ActionButton>
+              </PersonLine>
+            ))}
+          </ul>
+        </section>
+      )}
+      {profile.isModerator && (
+        <section className="mt-8 border-t border-line pt-6">
+          <h2 className="font-bold">Reports</h2>
+          <p className="text-mute">You look at what people report here.</p>
+          <Link href="/reports" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">
+            {cases === 0 ? 'Nothing waiting' : cases === 1 ? '1 to look at' : `${cases} to look at`}
+          </Link>
+        </section>
+      )}
       {!isLocalMode && (
         <section className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-6">
           <div>

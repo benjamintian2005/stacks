@@ -1,14 +1,16 @@
 import { getDb } from './db';
 import type { NotificationType, Prisma } from './generated/prisma';
 import { mentionedIn } from './mentions';
+import { countCases, visibleAmong, visibleTo } from './safety';
 import { withUsernames } from './usernames';
 
 type Db = Prisma.TransactionClient;
 type About = { type: NotificationType; actorId: string; experienceId?: string; commentId?: string };
 
-/** Tells each of these people once. Never the person who did it. */
+/** Tells each of these people once. Never the person who did it, or anyone who can't see them. */
 export async function notify(db: Db, about: About, people: string[]): Promise<void> {
-  const data = [...new Set(people)].filter((userId) => userId !== about.actorId).map((userId) => ({ ...about, userId }));
+  const others = [...new Set(people)].filter((userId) => userId !== about.actorId);
+  const data = (await visibleAmong(db, about.actorId, others)).map((userId) => ({ ...about, userId }));
   if (data.length > 0) await db.notification.createMany({ data });
 }
 
@@ -33,9 +35,17 @@ export async function whoDidItToo(db: Db, key: string, actorId: string): Promise
   return followers.map(({ followerId }) => followerId);
 }
 
+/** Left out when it is by, or on a post of, somebody you don't see any more. */
+const shownTo = (userId: string) =>
+  ({ userId, actor: visibleTo(userId), OR: [{ experienceId: null }, { experience: { user: visibleTo(userId) } }] }) satisfies Prisma.NotificationWhereInput;
+
+/** For moderators that includes what was reported. */
 export async function countNew(userId: string): Promise<number> {
-  const profile = await getDb().profile.findUnique({ where: { id: userId }, select: { activitySeenAt: true } });
-  return profile ? getDb().notification.count({ where: { userId, createdAt: { gt: profile.activitySeenAt } } }) : 0;
+  const profile = await getDb().profile.findUnique({ where: { id: userId }, select: { activitySeenAt: true, isModerator: true } });
+  if (!profile) return 0;
+  const since = profile.activitySeenAt;
+  const [news, cases] = await Promise.all([getDb().notification.count({ where: { ...shownTo(userId), createdAt: { gt: since } } }), profile.isModerator ? countCases(since) : 0]);
+  return news + cases;
 }
 
 const notificationSelect = (userId: string) =>
@@ -51,5 +61,5 @@ const notificationSelect = (userId: string) =>
 export type NotificationData = Prisma.NotificationGetPayload<{ select: ReturnType<typeof notificationSelect> }>;
 
 export async function notificationsOf(userId: string, take = 60): Promise<NotificationData[]> {
-  return getDb().notification.findMany({ where: { userId }, select: notificationSelect(userId), orderBy: { createdAt: 'desc' }, take });
+  return getDb().notification.findMany({ where: shownTo(userId), select: notificationSelect(userId), orderBy: { createdAt: 'desc' }, take });
 }

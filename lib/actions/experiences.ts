@@ -8,7 +8,7 @@ import { CATEGORIES } from '@/lib/categories';
 import { getDb } from '@/lib/db';
 import { mentionedPeople, notify, whoDidItToo } from '@/lib/notifications';
 import { REACTIONS, type Reaction } from '@/lib/ranking';
-import { insertInMiddle, lockStack, saveStack } from '@/lib/stack';
+import { insertInMiddle, lockStack, removeExperience, saveStack } from '@/lib/stack';
 import { wholeTourKey } from '@/lib/suggest/link';
 import { didKey, isActivity } from '@/lib/suggest/verbs';
 import { saveThing } from '@/lib/things';
@@ -130,11 +130,7 @@ export async function editExperience(experienceId: string, input: z.infer<typeof
 export async function deleteExperience(experienceId: string) {
   const userId = await requireUserId();
 
-  await getDb().$transaction(async (tx) => {
-    const stack = await lockStack(tx, userId);
-    await tx.experience.deleteMany({ where: { id: experienceId, userId } });
-    await saveStack(tx, userId, stack.filter((item) => item.id !== experienceId));
-  });
+  await getDb().$transaction((tx) => removeExperience(tx, experienceId, userId));
 
   revalidatePath('/', 'layout');
   redirect('/');

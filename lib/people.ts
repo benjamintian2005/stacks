@@ -1,6 +1,7 @@
 import { getDb } from './db';
 import type { Prisma } from './generated/prisma';
 import { mentionedIn } from './mentions';
+import { visibleTo } from './safety';
 import { withUsernames } from './usernames';
 
 export async function followedBy(userId: string): Promise<string[]> {
@@ -28,10 +29,16 @@ export async function peopleNear(area: { areaLat: number | null; areaLng: number
   return (await getDb().profile.findMany({ where, select: { id: true } })).map((person) => person.id);
 }
 
-/** Someone's profile by username, however it is capitalised. */
-export async function findProfile(username: string) {
+/** Someone's profile by username, however it is capitalised. Null too when they are suspended or blocked `viewer`. */
+export async function findProfile(username: string, viewer: string) {
   const [found] = await withUsernames(getDb(), [username]);
-  return found ? getDb().profile.findUnique({ where: { id: found.id } }) : null;
+  if (!found) return null;
+  const { suspendedAt, blocks } = visibleTo(viewer);
+  const profile = await getDb().profile.findFirst({ where: { id: found.id, suspendedAt, blocks }, include: { blockedBy: { where: { blockerId: viewer }, select: { blockerId: true } } } });
+  if (!profile) return null;
+  const { blockedBy, ...rest } = profile;
+  /** `isBlocked`: by the viewer, who can still get here to undo it. */
+  return { ...rest, isBlocked: blockedBy.length > 0 };
 }
 
 export type Person = { id: string; username: string; displayName: string | null; avatarUrl: string | null; bio: string | null; logged: number; isFollowed: boolean; followsYou: boolean };
@@ -48,9 +55,9 @@ const personSelect = (viewer: string) =>
     following: { where: { followingId: viewer }, select: { followingId: true } },
   }) satisfies Prisma.ProfileSelect;
 
-/** Lists of people, with how they and `viewer` are connected. */
+/** Lists of people `viewer` can see, with how they are connected. */
 export async function findPeople(viewer: string, query: Omit<Prisma.ProfileFindManyArgs, 'select' | 'include' | 'omit'>): Promise<Person[]> {
-  const people = await getDb().profile.findMany({ ...query, select: personSelect(viewer) });
+  const people = await getDb().profile.findMany({ ...query, where: { AND: [query.where ?? {}, visibleTo(viewer)] }, select: personSelect(viewer) });
   return people.map(({ _count, followers, following, ...person }) => ({ ...person, logged: _count.experiences, isFollowed: followers.length > 0, followsYou: following.length > 0 }));
 }
 

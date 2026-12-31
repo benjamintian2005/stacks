@@ -255,9 +255,9 @@ describe('want to do', () => {
     expect((await wantsOf(userId, userId))[0].others).toBe(2);
     expect((await wantsOf('other-user', userId))[0].others).toBe(1);
     await removeWant('did:skydiving');
-    const all = await wantersOf('did:skydiving', ['third-user']);
+    const all = await wantersOf('did:skydiving', 'local-user', ['third-user']);
     expect([all.count, all.people.map(({ id }) => id)]).toEqual([2, ['third-user', 'other-user']]);
-    expect((await wantersOf('did:skydiving', [], ['other-user'])).count).toBe(1);
+    expect((await wantersOf('did:skydiving', 'local-user', [], ['other-user'])).count).toBe(1);
     await as('other-user', async () => { await logExperience(entry('skydiving', 'LIKED')); await logExperience(entry('karaoke', 'LIKED')); });
     await addWant(want('skydiving'));
     expect((await findPosts(userId, {})).map((post) => [post.title, post.wanted])).toEqual([['karaoke', false], ['skydiving', true]]);

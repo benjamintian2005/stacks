@@ -8,8 +8,8 @@ import { findProfile, followersOf, followingOf } from '@/lib/people';
 /** Someone's followers, or the people they follow. */
 export default async function Connections({ username, list }: { username: string; list: 'followers' | 'following' }) {
   const me = await requireUserId();
-  const profile = await findProfile(username);
-  if (!profile) notFound();
+  const profile = await findProfile(username, me);
+  if (!profile || profile.isBlocked) notFound();
   const people = await (list === 'followers' ? followersOf : followingOf)(profile.id, me);
   const base = `/u/${profile.username}`;
   const isMe = profile.id === me;

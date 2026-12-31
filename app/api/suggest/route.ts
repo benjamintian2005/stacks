@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { getCurrentUserId } from '@/lib/auth';
+import { getActiveUserId } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { today } from '@/lib/dates';
 import { activityByKey, searchActivities } from '@/lib/suggest/activities';
@@ -13,7 +13,7 @@ import { averages, isStackable, searchThings } from '@/lib/things';
 
 /** Instant suggestions from our own data. The browser asks Wikipedia and OpenStreetMap itself. */
 export async function GET(request: NextRequest): Promise<NextResponse<Suggestion[] | { error: string }>> {
-  const userId = await getCurrentUserId();
+  const userId = await getActiveUserId();
   if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
   const query = (request.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 120);

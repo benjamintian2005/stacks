@@ -44,6 +44,16 @@ export async function saveStack(tx: Tx, userId: string, stack: Ranked[]): Promis
     WHERE e.id = v.id AND e."userId" = ${userId}`;
 }
 
+/** Deletes an experience and closes the gap in its owner's ranking. With `ownerId`, only if it is theirs. Null when there was nothing to delete. */
+export async function removeExperience(tx: Tx, id: string, ownerId?: string): Promise<{ catalogKey: string | null; photos: string[] } | null> {
+  const found = await tx.experience.findFirst({ where: { id, userId: ownerId }, select: { userId: true, catalogKey: true, photos: { select: { url: true } } } });
+  if (!found) return null;
+  const stack = await lockStack(tx, found.userId);
+  await tx.experience.deleteMany({ where: { id } });
+  await saveStack(tx, found.userId, stack.filter((item) => item.id !== id));
+  return { catalogKey: found.catalogKey, photos: found.photos.map(({ url }) => url) };
+}
+
 /** Puts an item in the middle of the things with the same reaction, until matchups say better. */
 export function insertInMiddle(stack: Ranked[], item: Ranked): Ranked[] {
   const rest = stack.filter((other) => other.id !== item.id);
