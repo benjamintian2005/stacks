@@ -57,18 +57,19 @@ model Profile {
 
   experiences    Experience[]
   matchups       Matchup[]
-  activityEvents ActivityEvent[] @relation("ActorEvents")
+  activityEvents ActivityEvent[]    @relation("ActorEvents")
   likes          Like[]
   comments       Comment[]
   wants          Want[]
-  notifications  Notification[]  @relation("Recipient")
-  caused         Notification[]  @relation("Actor")
-  following      Follow[]        @relation("Follower")
-  followers      Follow[]        @relation("Following")
-  blocks         Block[]         @relation("Blocker")
-  blockedBy      Block[]         @relation("Blocked")
-  reports        Report[]        @relation("Reporter")
-  reportedIn     Report[]        @relation("Reported")
+  notifications  Notification[]     @relation("Recipient")
+  caused         Notification[]     @relation("Actor")
+  following      Follow[]           @relation("Follower")
+  followers      Follow[]           @relation("Following")
+  blocks         Block[]            @relation("Blocker")
+  blockedBy      Block[]            @relation("Blocked")
+  reports        Report[]           @relation("Reporter")
+  reportedIn     Report[]           @relation("Reported")
+  phones         PushSubscription[]
 
   @@index([areaLat, areaLng])
 }
@@ -302,9 +303,24 @@ model Notification {
   experience   Experience?      @relation(fields: [experienceId], references: [id], onDelete: Cascade)
   commentId    String?
   comment      Comment?         @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  /// The like or follow was taken back. Kept, so that liking it again is no news a second time.
+  undone       Boolean          @default(false)
   createdAt    DateTime         @default(now())
 
   @@index([userId, createdAt])
   @@index([experienceId])
   @@index([commentId])
+}
+
+/// A phone or browser that shows notifications for one person. The address is a secret between it and us.
+model PushSubscription {
+  endpoint  String   @id
+  userId    String
+  user      Profile  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Its keys: messages are encrypted, so Apple and Google can't read them on the way.
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }

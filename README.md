@@ -48,6 +48,8 @@ vercel integration add neon     # provisions Postgres, injects DATABASE_URL etc.
 vercel integration add clerk    # provisions auth, injects Clerk keys
 # Create a Blob store at https://vercel.com/dashboard/stores and connect it to this project
 # (injects BLOB_READ_WRITE_TOKEN)
+npx web-push generate-vapid-keys   # for notifications; add the private key with the next line
+vercel env add VAPID_PRIVATE_KEY production
 vercel env pull .env.local
 
 npx prisma migrate deploy       # creates or updates the tables in Neon; run it again after pulling new migrations
@@ -102,6 +104,11 @@ in `lib/db.ts`.
 - **Activity** (`/activity`, `lib/notifications.ts`): who liked, commented, mentioned you, followed you, or did something
   you did. That last one goes to everybody who did it while they are 20 or fewer, and after that only to those who follow
   the person. Taking back a like or a follow takes back its line too.
+- **Notifications on phones** (`lib/push.ts`, `lib/phone.ts`, `public/sw.js`): everything in Activity also reaches the phones of
+  people who turned it on, under Activity or Edit profile. It is standard web push, delivered for free by Apple, Google,
+  Mozilla or Microsoft, and encrypted on the way. iPhones need iOS 16.4 and Stacks on the Home Screen. A like that is taken back
+  and given again isn't sent twice, likes on one post share one line, and moderators hear about the first report on something. Signing out stops
+  them on that phone. It needs `VAPID_PRIVATE_KEY` (see `.env.example`); without it the app doesn't offer them.
 - **Blocking**: the "…" on a profile, post or comment. The two stop seeing each other's profile, posts, comments, likes and
   mentions, and stop following each other. What the blocked person left under your posts is deleted, because everybody else
   would still see it. They aren't told. Undo it under Edit profile. Totals like "12 people went skydiving" still count both.

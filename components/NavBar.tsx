@@ -31,6 +31,11 @@ export default function NavBar({ username, news }: { username: string; /** How m
   }, [pathname]);
 
   const unseen = pathname === '/activity' ? 0 : count;
+  // The number on the app's icon. Phones only show it when notifications are on.
+  useEffect(() => {
+    navigator.setAppBadge?.(unseen).catch(() => {});
+  }, [unseen]);
+
   const mine = `/u/${username}`;
   const items = [
     { href: '/', label: 'Home', icon: Home, active: pathname === '/' },

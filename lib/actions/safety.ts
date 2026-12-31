@@ -8,7 +8,9 @@ import { z } from 'zod';
 import { requireUserId } from '@/lib/auth';
 import { getDb } from '@/lib/db';
 import { isLocalMode } from '@/lib/local-mode';
-import { KINDS, REASONS, type ReportKind } from '@/lib/reasons';
+import { later } from '@/lib/later';
+import { tellModerators } from '@/lib/notifications';
+import { KIND_LABEL, KINDS, REASON_LABEL, REASONS, type ReportKind } from '@/lib/reasons';
 import { removeExperience } from '@/lib/stack';
 import { isActivity, nameOf } from '@/lib/suggest/verbs';
 
@@ -76,8 +78,10 @@ export async function report(input: z.infer<typeof reportSchema>): Promise<Resul
   if (found.personId === userId) return { error: 'That one is yours' };
   if ((await getDb().report.count({ where: { reporterId: userId, resolvedAt: null } })) >= MOST_OPEN) return { error: 'You reported a lot already. We will look at those first.' };
 
+  const isKnown = (await getDb().report.count({ where: { kind, targetId, resolvedAt: null } })) > 0;
   const data = { ...found, reason, note: note || null, createdAt: new Date(), resolvedAt: null };
   await getDb().report.upsert({ where: { reporterId_kind_targetId: { reporterId: userId, kind, targetId } }, create: { ...data, reporterId: userId, kind, targetId }, update: data });
+  if (!isKnown) later('Telling moderators', () => tellModerators(`${REASON_LABEL[reason]}, about a ${KIND_LABEL[kind]}`, userId));
   return null;
 }
 
