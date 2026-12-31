@@ -18,7 +18,7 @@ export default async function EditPostPage({ params }: { params: Promise<{ exper
 
   return (
     <div className="page">
-      <h1 className="title mb-6 text-4xl">{nameOf(post.catalogKey, post.title)}</h1>
+      <h1 className="mb-4 font-bold">{nameOf(post.catalogKey, post.title)}</h1>
       <EditPostForm
         experienceId={experienceId}
         initial={{ description: post.description ?? '', location: post.location ?? '', experiencedAt: post.experiencedAt.toISOString().slice(0, 10) }}

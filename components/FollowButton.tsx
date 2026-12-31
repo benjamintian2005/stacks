@@ -7,12 +7,10 @@ export default function FollowButton({
   targetUserId,
   isFollowing,
   followsYou = false,
-  small = false,
 }: {
   targetUserId: string;
   isFollowing: boolean;
   followsYou?: boolean;
-  small?: boolean;
 }) {
   // Changes at once. If saving fails it goes back by itself.
   const [shown, setShown] = useOptimistic(isFollowing);
@@ -29,7 +27,7 @@ export default function FollowButton({
       type="button"
       disabled={isPending}
       onClick={toggle}
-      className={`btn shrink-0 disabled:opacity-100 ${shown ? 'btn-quiet' : 'btn-main'} ${small ? 'min-h-11 px-3 text-sm' : ''}`}
+      className={`link shrink-0 disabled:text-ink ${shown ? 'text-mute' : ''}`}
     >
       {shown ? 'Following' : followsYou ? 'Follow back' : 'Follow'}
     </button>

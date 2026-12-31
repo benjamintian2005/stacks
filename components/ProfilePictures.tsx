@@ -1,17 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import Image from 'next/image';
-import { Camera } from 'lucide-react';
-import Avatar, { personColor } from '@/components/Avatar';
+import Avatar from '@/components/Avatar';
 import PhotoButton from '@/components/PhotoButton';
+import { Picture } from '@/components/Print';
 import { setPicture } from '@/lib/actions/profile';
 import { uploadPicture } from '@/lib/picture';
 
 type Which = 'avatarUrl' | 'bannerUrl';
 type Person = { username: string; displayName: string | null; avatarUrl: string | null; bannerUrl: string | null };
 
-/** Your cover and picture, each saved as soon as you choose it. `folder` is where your uploads go. */
+/** A photo of you and the one on top of your pile, each saved as soon as you choose it. `folder` is where your uploads go. */
 export default function ProfilePictures({ person, folder }: { person: Person; folder: string }) {
   const [error, setError] = useState<string | null>(null);
 
@@ -25,40 +24,37 @@ export default function ProfilePictures({ person, folder }: { person: Person; fo
 
   return (
     <div>
-      <div className={`relative aspect-[3/1] overflow-hidden rounded-xl ${personColor(person.username, 3)}`}>
-        {person.bannerUrl && <Image src={person.bannerUrl} alt="Your cover" fill sizes="(min-width: 640px) 608px, 100vw" className="object-cover" />}
-      </div>
-      <div className="flex items-start gap-3 px-3">
-        <span className="-mt-10 shrink-0 rounded-full border-4 border-ground">
-          <Avatar person={person} size="h-24 w-24 text-5xl" />
-        </span>
-        <div className="flex flex-1 flex-wrap items-center gap-2 pt-3">
-          <PhotoButton aspect={1} round width={640} onPicture={replace('avatarUrl', 'picture')}>
-            <Camera className="h-4 w-4" aria-hidden />
-            {person.avatarUrl ? 'Change photo' : 'Add photo'}
+      <div className="flex items-end gap-4">
+        <Avatar person={person} size="h-24 w-24" />
+        <div className="flex flex-wrap gap-x-5.5">
+          <PhotoButton aspect={1} width={640} onPicture={replace('avatarUrl', 'picture')}>
+            {person.avatarUrl ? 'Change photo' : 'Add a photo of you'}
           </PhotoButton>
-          <PhotoButton aspect={3} width={1500} onPicture={replace('bannerUrl', 'cover')}>
-            <Camera className="h-4 w-4" aria-hidden />
-            {person.bannerUrl ? 'Change cover' : 'Add cover'}
-          </PhotoButton>
+          {person.avatarUrl && (
+            <button type="button" onClick={() => void remove('avatarUrl')} className="link">
+              Remove<span className="sr-only"> photo</span>
+            </button>
+          )}
         </div>
       </div>
-      {(person.avatarUrl || person.bannerUrl) && (
-        <div className="flex flex-wrap gap-x-5 px-3 text-sm">
-          {person.avatarUrl && (
-            <button type="button" onClick={() => void remove('avatarUrl')} className="min-h-11 font-bold underline underline-offset-4">
-              Remove photo
-            </button>
-          )}
-          {person.bannerUrl && (
-            <button type="button" onClick={() => void remove('bannerUrl')} className="min-h-11 font-bold underline underline-offset-4">
-              Remove cover
-            </button>
-          )}
+      {person.bannerUrl && (
+        <div className="paper mt-6 w-48 p-1.5">
+          <Picture url={person.bannerUrl} alt="The photo on top of your pile" small />
         </div>
       )}
+      <div className="flex flex-wrap gap-x-5.5">
+        <PhotoButton aspect={4 / 3} width={1200} onPicture={replace('bannerUrl', 'cover')}>
+          {person.bannerUrl ? 'Change the photo on top' : 'Choose the photo on top of your pile'}
+        </PhotoButton>
+        {person.bannerUrl && (
+          <button type="button" onClick={() => void remove('bannerUrl')} className="link">
+            Remove<span className="sr-only"> the photo on top</span>
+          </button>
+        )}
+      </div>
+      {!person.bannerUrl && <p className="text-mute">Until you do, it is your best one.</p>}
       {error && (
-        <p role="alert" className="font-semibold text-red-700 dark:text-red-400">
+        <p role="alert" className="text-bad">
           {error}
         </p>
       )}

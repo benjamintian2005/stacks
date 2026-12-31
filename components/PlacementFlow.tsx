@@ -3,7 +3,8 @@
 import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import Duel, { type Contender } from '@/components/Duel';
-import Score from '@/components/Score';
+import Pile from '@/components/Pile';
+import Print, { Picture } from '@/components/Print';
 import { placeExperience, type Result } from '@/lib/actions/matchups';
 import { answerPlacement, opponentIndex, startPlacement } from '@/lib/ranking';
 
@@ -62,49 +63,49 @@ export default function PlacementFlow({
 
   if (finalSlot !== null || rivalIndex === null) {
     const at = finalSlot ?? placement.lo;
+    const between = [rivals[at - 1] && `Just behind ${rivals[at - 1].title}.`, rivals[at] && `Ahead of ${rivals[at].title}.`].filter(Boolean).join(' ');
     return (
-      <div role="status">
-        <p className="text-lg font-semibold">You rated</p>
-        <h1 className="title text-4xl">{item.title}</h1>
-        <div className="mt-4 flex min-h-20 items-center gap-4">
-          {outcome ? (
-            <>
-              <span className="scale-150 pl-4 pr-6">
-                <Score value={outcome.score} size="large" />
-              </span>
-              <span className="text-lg font-semibold">
-                #{outcome.place} of {outcome.total}
-              </span>
-            </>
-          ) : (
-            !failed && <span className="text-mute">Working out the score…</span>
-          )}
+      <div>
+        <div className="mb-6.5 pt-1">
+          <Pile under={page?.others ?? 0}>
+            <Print photo={item.photoUrl && <Picture url={item.photoUrl} alt="" date={item.date} />}>
+              <div role="status">
+                <div className="flex gap-3">
+                  <h1 className="min-w-0 flex-1 font-bold [overflow-wrap:anywhere]">{item.title}</h1>
+                  {outcome && (
+                    <span className="tabular-nums">
+                      {outcome.score.toFixed(1)}
+                      <span className="sr-only"> out of 10</span>
+                    </span>
+                  )}
+                </div>
+                <p>{outcome ? `No. ${outcome.place} of ${outcome.total}. ${between}` : failed ? '' : 'Working out the score…'}</p>
+              </div>
+            </Print>
+          </Pile>
         </div>
-        <p className="mt-2 text-mute">
-          {rivals[at - 1] && `Just behind ${rivals[at - 1].title}. `}
-          {rivals[at] && `Ahead of ${rivals[at].title}.`}
-        </p>
         {failed && (
-          <p role="alert" className="mt-4 font-semibold text-red-700 dark:text-red-400">
+          <p role="alert" className="text-bad">
             That didn&apos;t save.{' '}
-            <button type="button" onClick={() => void save(at, results)} className="min-h-11 underline">
+            <button type="button" onClick={() => void save(at, results)} className="link">
               Try again
             </button>
           </p>
         )}
-        {page && (
-          <Link href={page.href} className="mt-4 flex min-h-12 items-center text-lg font-bold underline underline-offset-4">
-            {page.others <= 0 ? "You're the first here to do this" : page.others === 1 ? '1 other person did this too' : `${page.others} other people did this too`}
+        <div className="mt-2 flex flex-wrap gap-x-5.5">
+          <Link href={`/experience/${item.id}`} replace className="link">
+            See it
           </Link>
-        )}
-        <div className="mt-6 flex gap-2">
-          <Link href={`/experience/${item.id}`} className="btn btn-main flex-1">
-            See the post
-          </Link>
-          <Link href="/log" className="btn btn-quiet flex-1">
+          {page && page.others > 0 && (
+            <Link href={page.href} replace className="link">
+              {page.others === 1 ? '1 other did too' : `${page.others} others did too`}
+            </Link>
+          )}
+          <Link href="/log" replace className="link">
             Stack another
           </Link>
         </div>
+        {page && page.others <= 0 && <p className="text-mute">You&apos;re the first here to do this.</p>}
       </div>
     );
   }
@@ -112,10 +113,12 @@ export default function PlacementFlow({
   const left = Math.ceil(Math.log2(placement.hi - placement.lo + 1));
   return (
     <div>
-      <h1 className="title text-3xl">Which did you like more?</h1>
-      <p className="mb-3 mt-1 text-mute">{left === 1 ? 'Last one' : `At most ${left} to go`}</p>
+      <div className="mb-3.5 flex justify-between gap-3">
+        <h1 className="font-bold">Which was better?</h1>
+        <p className="text-mute">{left === 1 ? 'Last one' : `${left} to go`}</p>
+      </div>
       <Duel pair={[item, rivals[rivalIndex]]} onPick={onPick} />
-      <button type="button" onClick={() => void save(rivalIndex + 1, results)} className="btn btn-quiet mt-3 w-full">
+      <button type="button" onClick={() => void save(rivalIndex + 1, results)} className="link mt-2">
         Too close to call
       </button>
     </div>

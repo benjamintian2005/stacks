@@ -1,7 +1,6 @@
 import { after } from 'next/server';
 import { getDb } from './db';
 import type { Prisma } from './generated/prisma';
-import { REACTIONS, type Reaction } from './ranking';
 import type { Category } from './categories';
 import { today } from './dates';
 import { activityByKey, searchActivities } from './suggest/activities';
@@ -156,25 +155,16 @@ export async function averageOf(key: string, among?: string[]): Promise<Average 
   return row && row.people > 0 ? { people: row.people, score: row.score } : null;
 }
 
-export type TrackRecord = { reactions: Record<Reaction, number>; won: number; lost: number };
-
-/** How it went down: who liked it, and how often it was picked over something else. */
-export async function recordOf(key: string): Promise<TrackRecord> {
+/** How many people liked it, and how most of them put it: "hiked", not just "visited". */
+export async function crowdOf(key: string): Promise<{ liked: number; verb: string | null }> {
   const nights = nightsOf(key);
-  const [reactions, [matchups]] = await Promise.all([
-    getDb().$queryRaw<{ reaction: Reaction; count: number }[]>`
-      SELECT e."reaction"::text AS reaction, count(*)::int AS count FROM "Experience" e JOIN "Profile" p ON p."id" = e."userId" AND p."suspendedAt" IS NULL
-      WHERE (e."catalogKey" = ${key} OR e."catalogKey" LIKE ${nights}) AND e."reaction" IS NOT NULL GROUP BY e."reaction"`,
-    getDb().$queryRaw<{ won: number; lost: number }[]>`
-      SELECT
-        (SELECT count(*)::int FROM "Matchup" m JOIN "Experience" e ON e."id" = m."winnerId" JOIN "Profile" p ON p."id" = e."userId" AND p."suspendedAt" IS NULL WHERE (e."catalogKey" = ${key} OR e."catalogKey" LIKE ${nights})) AS won,
-        (SELECT count(*)::int FROM "Matchup" m JOIN "Experience" e ON e."id" = m."loserId" JOIN "Profile" p ON p."id" = e."userId" AND p."suspendedAt" IS NULL WHERE (e."catalogKey" = ${key} OR e."catalogKey" LIKE ${nights})) AS lost`,
-  ]);
-  const counts = Object.fromEntries(REACTIONS.map((r) => [r, reactions.find((row) => row.reaction === r)?.count ?? 0]));
-  return { reactions: counts as Record<Reaction, number>, ...matchups };
+  const [row] = await getDb().$queryRaw<{ liked: number; verb: string | null }[]>`
+    SELECT count(DISTINCT e."userId") FILTER (WHERE e."reaction" = 'LIKED')::int AS liked, mode() WITHIN GROUP (ORDER BY e."verb") AS verb FROM "Experience" e JOIN "Profile" p ON p."id" = e."userId" AND p."suspendedAt" IS NULL
+    WHERE (e."catalogKey" = ${key} OR e."catalogKey" LIKE ${nights})`;
+  return row;
 }
 
-/** Pictures for a list of posts or ranking rows. */
+/** Pictures of these things, for when there is no photo. */
 export async function picturesFor(keys: (string | null)[]): Promise<Map<string, string>> {
   const wanted = [...new Set(keys.flatMap((key) => key ?? []))];
   if (wanted.length === 0) return new Map();

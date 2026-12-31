@@ -12,7 +12,6 @@ const spread = ([a, b]: Point[]) => (b ? Math.hypot(a.x - b.x, a.y - b.y) : 0);
 export default function CropPhoto({
   image,
   aspect,
-  round = false,
   width,
   onDone,
   onCancel,
@@ -20,7 +19,6 @@ export default function CropPhoto({
   image: HTMLImageElement;
   /** Width divided by height. */
   aspect: number;
-  round?: boolean;
   /** Width of the result, in pixels. */
   width: number;
   onDone: (picture: Blob) => Promise<void>;
@@ -82,9 +80,9 @@ export default function CropPhoto({
         e.preventDefault();
         if (!busy) onCancel();
       }}
-      className="m-auto w-[min(26rem,calc(100vw-1.5rem))] rounded-2xl bg-ground p-4 text-ink backdrop:bg-black/70"
+      className="m-auto paper w-[min(26rem,calc(100vw-1.5rem))] p-5 backdrop:bg-black/60"
     >
-      <h2 id="crop-title" className="title text-2xl">
+      <h2 id="crop-title" className="font-bold">
         Move and zoom
       </h2>
       <div
@@ -101,7 +99,7 @@ export default function CropPhoto({
         onPointerUp={letGo}
         onPointerCancel={letGo}
         style={{ aspectRatio: aspect }}
-        className={`relative mt-3 w-full cursor-grab touch-none select-none overflow-hidden bg-line ${round ? 'rounded-full' : 'rounded-lg'}`}
+        className="relative mt-3 w-full cursor-grab touch-none select-none overflow-hidden bg-film"
       >
         {/* The photo is still only on this device, so there is nothing for next/image to do. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -113,7 +111,7 @@ export default function CropPhoto({
           style={{ width: `${(size.width / rect.width) * 100}%`, left: `${(-rect.left / rect.width) * 100}%`, top: `${(-rect.top / rect.height) * 100}%` }}
         />
       </div>
-      <label className="mt-3 flex min-h-11 items-center gap-3 font-bold">
+      <label className="mt-3 flex min-h-11 items-center gap-3">
         Zoom
         <input
           type="range"
@@ -129,15 +127,15 @@ export default function CropPhoto({
         />
       </label>
       {error && (
-        <p role="alert" className="mt-1 font-semibold text-red-700 dark:text-red-400">
+        <p role="alert" className="mt-1 text-bad">
           {error}
         </p>
       )}
       <div className="mt-3 flex gap-2">
-        <button type="button" disabled={busy} onClick={onCancel} className="btn btn-quiet flex-1">
+        <button type="button" disabled={busy} onClick={onCancel} className="btn flex-1">
           Cancel
         </button>
-        <button type="button" disabled={busy} onClick={() => void finish()} className="btn btn-main flex-1">
+        <button type="button" disabled={busy} onClick={() => void finish()} className="btn flex-1">
           {busy ? 'Saving…' : 'Use photo'}
         </button>
       </div>

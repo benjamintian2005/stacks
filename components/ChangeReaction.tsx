@@ -5,21 +5,18 @@ import ReactionPicker from '@/components/ReactionPicker';
 import { reactToExperience } from '@/lib/actions/experiences';
 import type { Reaction } from '@/lib/ranking';
 
-/** Rank something again, or for the first time. Picking a reaction goes straight on to its matchups. */
+/** Rank something again, or for the first time. Picking an answer goes straight on to its matchups. */
 export default function ChangeReaction({ experienceId, reaction }: { experienceId: string; reaction: Reaction | null }) {
-  const [value, setValue] = useState(reaction);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const picker = (
     <ReactionPicker
-      // Left empty when ranking again, so that the same answer can be picked too.
-      value={isPending ? value : reaction === null ? value : null}
       disabled={isPending}
-      onChange={(next) => {
-        setValue(next);
+      onPick={(next) => {
+        setError(null);
         startTransition(async () => {
-          const result = await reactToExperience(experienceId, next);
+          const result = await reactToExperience(experienceId, next).catch(() => ({ error: "That didn't save. Try again." }));
           if (result?.error) setError(result.error);
         });
       }}
@@ -27,17 +24,17 @@ export default function ChangeReaction({ experienceId, reaction }: { experienceI
   );
 
   return (
-    <div>
+    <div className="mt-4">
       {reaction === null ? (
         picker
       ) : (
         <details>
-          <summary className="flex min-h-12 items-center font-bold underline underline-offset-4">Rank it again</summary>
-          <div className="mt-2">{picker}</div>
+          <summary className="link">Rank it again</summary>
+          <div className="mb-2 mt-1">{picker}</div>
         </details>
       )}
       {error && (
-        <p role="alert" className="mt-2 font-semibold text-red-700 dark:text-red-400">
+        <p role="alert" className="mt-2 text-bad">
           {error}
         </p>
       )}

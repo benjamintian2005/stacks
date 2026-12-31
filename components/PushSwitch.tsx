@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore, useTransition } from 'react';
-import { Bell, X } from 'lucide-react';
 import { tryPhone } from '@/lib/actions/push';
 import { phoneAddress, pushState, turnOff, turnOn, type PushState } from '@/lib/phone';
 
@@ -42,7 +41,7 @@ const HowToInstall = () => (
 );
 const Problem = ({ children }: { children: React.ReactNode }) =>
   children && (
-    <p role="alert" className="mt-2 font-semibold text-red-700 dark:text-red-400">
+    <p role="alert" className="mt-2 text-bad">
       {children}
     </p>
   );
@@ -77,26 +76,25 @@ export default function PushSwitch(props: Props) {
           'Hear about likes, comments, mentions, followers, and people who did what you did.'
         )}
       </p>
-      <div className="mt-3 flex flex-wrap items-center gap-2 empty:hidden">
+      <div className="flex flex-wrap items-center gap-x-5.5 empty:hidden">
         {state === 'off' && (
-          <button type="button" disabled={isPending} onClick={on} className="btn btn-main">
-            <Bell className="h-5 w-5" aria-hidden />
+          <button type="button" disabled={isPending} onClick={on} className="btn">
             {isPending ? 'Turning on…' : 'Turn on notifications'}
           </button>
         )}
         {state === 'on' && (
           <>
-            <button type="button" disabled={isPending} onClick={tryIt} className="btn btn-quiet min-h-11 px-3 text-sm">
+            <button type="button" disabled={isPending} onClick={tryIt} className="link">
               Send a test
             </button>
-            <button type="button" disabled={isPending} onClick={off} className="btn btn-quiet min-h-11 px-3 text-sm">
+            <button type="button" disabled={isPending} onClick={off} className="link">
               Turn off
             </button>
           </>
         )}
       </div>
       {isSent && state === 'on' && (
-        <p role="status" className="mt-2 font-semibold">
+        <p role="status" className="mt-2">
           Sent. It should show up in a moment.
         </p>
       )}
@@ -138,22 +136,22 @@ export function PushPrompt(props: Props) {
   };
 
   return (
-    <section aria-label="Notifications" className="flex items-start gap-2 border-b border-line py-3 pl-4 pr-1">
-      <div className="min-w-0 flex-1">
-        <h2 className="font-bold">Get these on your phone</h2>
+    <section aria-label="Notifications" className="paper my-4 px-5 py-4">
+      <div>
+        <h2>Get these on your phone?</h2>
         {state === 'install' ? (
           <p className="mt-1 text-mute">
             <HowToInstall />
           </p>
         ) : (
-          <button type="button" disabled={isPending} onClick={on} className="btn btn-main mt-2 min-h-11">
+          <button type="button" disabled={isPending} onClick={on} className="link">
             {isPending ? 'Turning on…' : 'Turn on notifications'}
           </button>
         )}
         <Problem>{error}</Problem>
       </div>
-      <button type="button" onClick={dismiss} aria-label="No thanks" className="flex h-11 w-11 shrink-0 items-center justify-center text-mute">
-        <X className="h-5 w-5" aria-hidden />
+      <button type="button" onClick={dismiss} className="link">
+        No thanks
       </button>
     </section>
   );

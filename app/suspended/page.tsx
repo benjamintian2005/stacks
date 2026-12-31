@@ -10,13 +10,13 @@ export default async function SuspendedPage() {
   if (!(await getCurrentProfile())?.suspendedAt) redirect('/');
 
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4">
+    <main className="flex min-h-dvh items-center justify-center px-6">
       <div className="w-full max-w-md">
-        <h1 className="title mb-2 text-4xl">Your account is suspended</h1>
-        <p className="mb-6 text-lg">People reported something you posted or did here. Nobody can see your profile or posts at the moment, and you can&apos;t use Stacks.</p>
+        <h1 className="font-bold">Your account is suspended</h1>
+        <p className="mb-2">People reported something you posted or did here. Nobody can see your profile or posts at the moment, and you can&apos;t use Stacks.</p>
         {!isLocalMode && (
           <SignOutButton>
-            <button type="button" className="btn btn-quiet w-full">
+            <button type="button" className="link">
               Sign out
             </button>
           </SignOutButton>

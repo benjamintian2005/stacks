@@ -1,12 +1,11 @@
 'use client';
 
 import { useEffect } from 'react';
-import Image from 'next/image';
-import { CATEGORY_COLOR, CATEGORY_LABEL, type Category } from '@/lib/categories';
+import { Picture } from '@/components/Print';
 
-export type Contender = { id: string; title: string; category: Category; detail: string; photoUrl: string | null };
+export type Contender = { id: string; title: string; detail: string; /** Their own photo. */ photoUrl: string | null; /** Otherwise a picture of the thing. */ pictureUrl: string | null; date: Date };
 
-/** Two slabs, tap the better one. Arrow keys work too. */
+/** Two photos, tap the better one. Arrow keys work too. */
 export default function Duel({ pair, onPick }: { pair: [Contender, Contender]; onPick: (winner: 0 | 1) => void }) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -20,23 +19,23 @@ export default function Duel({ pair, onPick }: { pair: [Contender, Contender]; o
   }, [onPick]);
 
   return (
-    <div className="space-y-0.5 overflow-hidden rounded-lg">
-      {pair.map((contender, i) => (
+    <div className="space-y-5">
+      {pair.map(({ id, title, detail, photoUrl, pictureUrl, date }, i) => (
         <button
-          // Keyed by place too, so a slab that stays on for the next round doesn't keep focus or press state.
-          key={`${i}-${contender.id}`}
+          // Keyed by place too, so one that stays on for the next round doesn't keep focus or press state.
+          key={`${i}-${id}`}
           type="button"
           onClick={() => onPick(i as 0 | 1)}
-          className={`relative flex h-[27dvh] min-h-36 w-full flex-col justify-end overflow-hidden p-4 text-left text-slab focus-visible:-outline-offset-4 focus-visible:outline-slab active:brightness-90 ${CATEGORY_COLOR[contender.category]}`}
+          className="paper mx-auto block w-[min(18.25rem,34dvh)] min-w-48 p-2.5"
         >
-          {contender.photoUrl && (
-            <span className="absolute inset-y-0 right-0 w-1/3">
-              <Image src={contender.photoUrl} alt="" fill sizes="220px" className="object-cover" unoptimized={contender.photoUrl.includes('wikimedia.org')} />
-            </span>
+          {photoUrl ? (
+            <Picture url={photoUrl} alt="" date={date} shape="wide" />
+          ) : pictureUrl ? (
+            <Picture url={pictureUrl} alt="" />
+          ) : (
+            <span className="flex aspect-[4/3] items-center justify-center p-2.5 text-mute">{detail}</span>
           )}
-          <span className="mb-auto text-sm font-bold">{CATEGORY_LABEL[contender.category]}</span>
-          <span className={`title line-clamp-4 text-3xl ${contender.photoUrl ? 'pr-[36%]' : ''}`}>{contender.title}</span>
-          <span className={`mt-1 text-sm font-medium ${contender.photoUrl ? 'pr-[36%]' : ''}`}>{contender.detail}</span>
+          <span className="block px-1.5 pb-1 pt-2.5 text-left [overflow-wrap:anywhere]">{title}</span>
         </button>
       ))}
     </div>

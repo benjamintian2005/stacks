@@ -1,28 +1,31 @@
 import type { Metadata } from 'next';
-import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { CalendarDays, Link2, MapPin } from 'lucide-react';
 import ActionButton from '@/components/ActionButton';
 import AddWant from '@/components/AddWant';
-import Avatar, { personColor } from '@/components/Avatar';
+import Avatar from '@/components/Avatar';
+import BottomBar from '@/components/BottomBar';
 import EntryList from '@/components/EntryList';
+import Flip from '@/components/Flip';
 import FollowButton from '@/components/FollowButton';
+import KindSelect from '@/components/KindSelect';
+import Pile from '@/components/Pile';
 import Post from '@/components/Post';
+import { Picture } from '@/components/Print';
 import RichText from '@/components/RichText';
 import SafetyMenu from '@/components/SafetyMenu';
 import ShareButton from '@/components/ShareButton';
-import Tabs from '@/components/Tabs';
 import WantRow from '@/components/WantRow';
 import { unblockPerson } from '@/lib/actions/safety';
 import { requireUserId } from '@/lib/auth';
 import { CATEGORIES, CATEGORY_LABEL, isCategory } from '@/lib/categories';
 import { getDb } from '@/lib/db';
+import { countNew } from '@/lib/notifications';
 import { findProfile, realMentions } from '@/lib/people';
 import { findPosts } from '@/lib/posts';
 import { visibleTo } from '@/lib/safety';
-import { bestFirst, entrySelect } from '@/lib/stack';
-import { picturesFor } from '@/lib/things';
+import { bestFirst, entrySelect, type Entry } from '@/lib/stack';
+import { nameOf } from '@/lib/suggest/verbs';
 import { wantsOf } from '@/lib/wants';
 import { websiteLabel } from '@/lib/website';
 
@@ -46,139 +49,165 @@ export default async function ProfilePage({ params, searchParams }: Props) {
   if (profile.isBlocked)
     return (
       <div className="page">
-        <h1 className="title text-3xl">You blocked @{profile.username}</h1>
-        <p className="mt-2 text-lg">You don&apos;t see each other&apos;s profile, posts or comments.</p>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <ActionButton action={unblockPerson.bind(null, profile.id)} className="btn btn-main">
-            Unblock
-          </ActionButton>
-          <SafetyMenu kind="PERSON" targetId={profile.id} person={{ id: profile.id, username: profile.username }} isBlocked className="btn btn-quiet px-3" />
+        <h1 className="font-bold">You blocked @{profile.username}</h1>
+        <p>You don&apos;t see each other&apos;s profile, posts or comments.</p>
+        <div className="flex flex-wrap gap-x-5.5">
+          <ActionButton action={unblockPerson.bind(null, profile.id)}>Unblock</ActionButton>
+          <SafetyMenu kind="PERSON" targetId={profile.id} person={{ id: profile.id, username: profile.username }} isBlocked />
         </div>
       </div>
     );
 
   const between = (followerId: string, followingId: string) => (isMe ? null : getDb().follow.findUnique({ where: { followerId_followingId: { followerId, followingId } } }));
-  const [stacked, following, followers, isFollowed, followsYou, mentions] = await Promise.all([
-    getDb().experience.count({ where: { userId: profile.id } }),
+  const [following, followers, isFollowed, followsYou, mentions, entries, news] = await Promise.all([
     getDb().follow.count({ where: { followerId: profile.id, following: visibleTo(userId) } }),
     getDb().follow.count({ where: { followingId: profile.id, follower: visibleTo(userId) } }),
     between(userId, profile.id),
     between(profile.id, userId),
     realMentions([profile.bio]),
+    getDb().experience.findMany({ where: { userId: profile.id }, select: entrySelect, orderBy: bestFirst }),
+    isMe ? countNew(userId) : 0,
   ]);
-  const joined = profile.createdAt.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-  const fact = 'flex min-w-0 items-center gap-1.5';
+  const shown = tab === 'posts' || tab === 'want' ? tab : 'ranking';
+  const things = (count: number) => (count === 1 ? '1 thing' : `${count} things`);
+  const kinds = CATEGORIES.flatMap((c) => {
+    const count = entries.filter((entry) => entry.category === c).length;
+    return count > 0 ? [{ value: c as string, label: `${CATEGORY_LABEL[c]} (${count})` }] : [];
+  });
+  const category = isCategory(kind) ? kind : null;
+  // The best thing they have a photo of.
+  const best = entries.find((entry) => entry.reaction === 'LIKED' && entry.photos.length > 0);
+
+  const photo = profile.bannerUrl ?? best?.photos[0].url;
+
+  /** Everything else about them. It is on the back of the photo, or takes its place. */
+  const back = (
+    <>
+      <div className="truncate">
+        <h1 className="inline font-bold">{name}</h1> <span className="text-mute">@{profile.username}</span>
+      </div>
+      {profile.areaName && <p className="truncate text-mute">{profile.areaName}</p>}
+      {profile.bio && (
+        <p className="line-clamp-3 [overflow-wrap:anywhere]">
+          <RichText text={profile.bio} mentions={mentions} />
+        </p>
+      )}
+      {profile.website && (
+        <a href={profile.website} target="_blank" rel="noopener noreferrer nofollow ugc" className="link -my-2.5 max-w-full">
+          <span className="truncate">{websiteLabel(profile.website)}</span>
+        </a>
+      )}
+      <div className="flex flex-wrap gap-x-5.5">
+        <Link href={`${base}/followers`} className="link">
+          {followers} {followers === 1 ? 'follower' : 'followers'}
+        </Link>
+        <Link href={`${base}/following`} className="link">
+          {following} following
+        </Link>
+        {entries.some((entry) => entry.photos.length > 0) && (
+          <Link href={`${base}?tab=posts`} className="link">
+            Photos
+          </Link>
+        )}
+      </div>
+    </>
+  );
+  const follow = <FollowButton targetUserId={profile.id} isFollowing={isFollowed !== null} followsYou={followsYou !== null} />;
+  const actions = (
+    <>
+      {isMe && (
+        <Link href="/settings" className="link">
+          Edit
+        </Link>
+      )}
+      <ShareButton path={base} title={`${name} on Stacks`}>
+        Share<span className="sr-only"> this profile</span>
+      </ShareButton>
+      {!isMe && <SafetyMenu kind="PERSON" targetId={profile.id} person={{ id: profile.id, username: profile.username }} />}
+    </>
+  );
 
   return (
-    <div className="mx-auto max-w-[40rem] sm:border-x sm:border-line">
-      <div className={`relative aspect-[3/1] ${personColor(profile.username, 3)}`}>
-        {profile.bannerUrl && <Image src={profile.bannerUrl} alt="" fill priority sizes="(min-width: 640px) 640px, 100vw" className="object-cover" />}
-      </div>
-      <div className="px-4 pb-4">
-        <div className="flex items-start justify-between gap-3">
-          <span className="relative -mt-12 shrink-0 rounded-full border-4 border-ground">
-            <Avatar person={profile} size="h-24 w-24 text-5xl" />
-          </span>
-          <div className="flex flex-wrap justify-end gap-2 pt-3">
-            {isMe ? (
-              <Link href="/settings" className="btn btn-quiet min-h-11 px-4">
-                Edit profile
-              </Link>
-            ) : (
-              <FollowButton targetUserId={profile.id} isFollowing={isFollowed !== null} followsYou={followsYou !== null} />
-            )}
-            <ShareButton path={base} title={`${name} on Stacks`} className="btn btn-quiet min-h-11 px-3">
-              <span className="sr-only">Share this profile</span>
-            </ShareButton>
-            {!isMe && <SafetyMenu kind="PERSON" targetId={profile.id} person={{ id: profile.id, username: profile.username }} className="btn btn-quiet min-h-11 px-3" />}
+    <div className="page pt-3">
+      <Pile under={Math.max(0, entries.length - 1)}>
+        {photo ? (
+          <Flip
+            label={`${name}’s ${profile.bannerUrl || !best ? 'photo' : `best photo: ${nameOf(best.catalogKey, best.title)}`}`}
+            photo={<Picture url={photo} alt="" date={profile.bannerUrl ? undefined : best?.experiencedAt} preload />}
+            caption={
+              <div className="flex min-h-11 items-center gap-3">
+                {!isMe && profile.avatarUrl && <Avatar person={profile} />}
+                <h1 className="min-w-0 flex-1 truncate font-bold">{name}</h1>
+                {!isMe && follow}
+              </div>
+            }
+            back={back}
+            actions={actions}
+          />
+        ) : (
+          <div className="paper px-5 pb-1.5 pt-4.5">
+            {back}
+            <div className="flex gap-5.5">
+              {!isMe && follow}
+              {actions}
+            </div>
           </div>
-        </div>
-        <h1 className="title mt-2 text-3xl">{name}</h1>
-        <p className="text-mute">
-          @{profile.username}{' '}
-          {followsYou && <span className="ml-1 rounded bg-line px-1.5 py-0.5 text-xs font-bold text-ink">Follows you</span>}
-        </p>
-        {profile.bio && (
-          <p className="mt-3 whitespace-pre-wrap text-[1.0625rem] leading-snug [overflow-wrap:anywhere]">
-            <RichText text={profile.bio} mentions={mentions} />
-          </p>
         )}
-        {isMe && !profile.bio && (
-          <Link href="/settings" className="mt-1 inline-flex min-h-11 items-center font-bold underline underline-offset-4">
-            Say something about yourself
-          </Link>
-        )}
-        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-mute">
-          {profile.areaName && (
-            <span className={fact}>
-              <MapPin className="h-4 w-4 shrink-0" aria-hidden /> {profile.areaName}
-            </span>
-          )}
-          {profile.website && (
-            <a href={profile.website} target="_blank" rel="noopener noreferrer nofollow ugc" className={`${fact} min-h-11 font-bold text-ink underline underline-offset-4`}>
-              <Link2 className="h-4 w-4 shrink-0" aria-hidden /> <span className="truncate">{websiteLabel(profile.website)}</span>
-            </a>
-          )}
-          <span className={fact}>
-            <CalendarDays className="h-4 w-4 shrink-0" aria-hidden /> Joined {joined}
-          </span>
-        </div>
-        <p className="mt-1 flex flex-wrap items-center gap-x-4 text-mute">
-          <span>
-            <b className="tabular-nums text-ink">{stacked}</b> stacked
-          </span>
-          <Link href={`${base}/following`} className="flex min-h-11 items-center gap-1 hover:underline">
-            <b className="tabular-nums text-ink">{following}</b> following
-          </Link>
-          <Link href={`${base}/followers`} className="flex min-h-11 items-center gap-1 hover:underline">
-            <b className="tabular-nums text-ink">{followers}</b> {followers === 1 ? 'follower' : 'followers'}
-          </Link>
-        </p>
-      </div>
+      </Pile>
 
-      <Tabs
-        label="Profile"
-        tabs={[
-          { href: base, label: 'Ranking', active: tab !== 'posts' && tab !== 'want' },
-          { href: `${base}?tab=posts`, label: 'Posts', active: tab === 'posts' },
-          { href: `${base}?tab=want`, label: 'Want to do', active: tab === 'want' },
-        ]}
-      />
-      {tab === 'posts' ? (
+      <nav aria-label="Profile" className="mb-1 mt-5 flex flex-wrap gap-x-5.5">
+        <div className="mr-auto">
+          {shown === 'ranking' && kinds.length > 1 ? (
+            <KindSelect base={base} value={category ?? ''} kinds={[{ value: '', label: things(entries.length) }, ...kinds]} />
+          ) : (
+            <Link href={base} aria-current={shown === 'ranking' ? 'page' : undefined} className="link aria-[current]:no-underline">
+              {things(entries.length)}
+            </Link>
+          )}
+        </div>
+        <Link href={`${base}?tab=want`} aria-current={shown === 'want' ? 'page' : undefined} className="link aria-[current]:no-underline">
+          Want to do
+        </Link>
+        {isMe && (
+          <Link href="/activity" className={`link ${news > 0 ? 'font-bold' : ''}`}>
+            {news > 0 ? `${news} new` : 'Activity'}
+          </Link>
+        )}
+      </nav>
+      {shown === 'posts' ? (
         <Posts userId={userId} profileId={profile.id} />
-      ) : tab === 'want' ? (
+      ) : shown === 'want' ? (
         <>
           {isMe && <AddWant areaName={profile.areaName} />}
           <Wants userId={userId} profileId={profile.id} isMe={isMe} />
         </>
       ) : (
-        <Ranking profileId={profile.id} base={base} kind={kind} isMe={isMe} />
+        <Ranking entries={category ? entries.filter((entry) => entry.category === category) : entries} isMe={isMe} />
       )}
+      {isMe && <BottomBar href="/log">What did you do?</BottomBar>}
     </div>
   );
 }
 
-const Empty = ({ isMe = false }: { isMe?: boolean }) => (
-  <div className="p-4">
-    <p className="text-lg">{isMe ? "What's the best thing you've ever done? Stack a few and find out." : 'Nothing stacked yet.'}</p>
-    {isMe && (
-      <Link href="/log" className="btn btn-main mt-4">
-        Stack the first one
-      </Link>
-    )}
-  </div>
-);
+const Empty = ({ isMe = false }: { isMe?: boolean }) => <p>{isMe ? "What's the best thing you've ever done? Stack a few and find out." : 'Nothing stacked yet.'}</p>;
 
 async function Posts({ userId, profileId }: { userId: string; profileId: string }) {
   const posts = await findPosts(userId, { userId: profileId });
-  return posts.length === 0 ? <Empty /> : posts.map((post) => <Post key={post.id} post={post} />);
+  if (posts.length === 0) return <Empty />;
+  return (
+    <div className="mt-3 space-y-9.5">
+      {posts.map((post) => (
+        <Post key={post.id} post={post} />
+      ))}
+    </div>
+  );
 }
 
 async function Wants({ userId, profileId, isMe }: { userId: string; profileId: string; isMe: boolean }) {
   const wants = await wantsOf(profileId, userId);
-  if (wants.length === 0) return <p className="p-4 text-lg">{isMe ? 'Nothing on your list yet. Add something above, or tap the bookmark on a post.' : 'Nothing on their list yet.'}</p>;
+  if (wants.length === 0) return <p>{isMe ? 'Nothing on your list yet.' : 'Nothing on their list yet.'}</p>;
   return (
-    <ul className="px-4 pb-6">
+    <ul>
       {wants.map((want) => (
         <WantRow key={want.key} want={want} isMe={isMe} />
       ))}
@@ -186,40 +215,18 @@ async function Wants({ userId, profileId, isMe }: { userId: string; profileId: s
   );
 }
 
-async function Ranking({ profileId, base, kind, isMe }: { profileId: string; base: string; kind?: string; isMe: boolean }) {
-  const all = await getDb().experience.findMany({ where: { userId: profileId }, select: entrySelect, orderBy: bestFirst });
-  if (all.length === 0) return <Empty isMe={isMe} />;
-
-  const category = isCategory(kind) ? kind : null;
-  const shown = category ? all.filter((entry) => entry.category === category) : all;
-  const ranked = shown.filter((entry) => entry.reaction !== null);
-  const unranked = shown.filter((entry) => entry.reaction === null);
-  const kinds = CATEGORIES.filter((c) => all.some((entry) => entry.category === c));
-  const pictures = await picturesFor(shown.map((entry) => entry.catalogKey));
-
+function Ranking({ entries, isMe }: { entries: Entry[]; isMe: boolean }) {
+  if (entries.length === 0) return <Empty isMe={isMe} />;
+  const unranked = entries.filter((entry) => entry.reaction === null);
   return (
-    <div className="px-4 pb-6">
-      {kinds.length > 1 && (
-        <nav aria-label="Filter by kind" className="-mx-4 flex gap-1 overflow-x-auto px-4 py-2 text-sm">
-          {[null, ...kinds].map((c) => (
-            <Link
-              key={c ?? 'all'}
-              href={c ? `${base}?kind=${c}` : base}
-              aria-current={category === c ? 'true' : undefined}
-              className={`flex min-h-11 shrink-0 items-center rounded-lg px-3 font-semibold ${category === c ? 'bg-ink text-ground' : 'text-mute'}`}
-            >
-              {c === null ? 'Everything' : c === 'OTHER' ? 'Other' : CATEGORY_LABEL[c]}
-            </Link>
-          ))}
-        </nav>
-      )}
-      <EntryList entries={ranked} places={new Map(ranked.map((entry, i) => [entry.id, i + 1]))} pictures={pictures} />
+    <>
+      <EntryList entries={entries.filter((entry) => entry.reaction !== null)} isNumbered />
       {unranked.length > 0 && (
-        <section className="mt-8">
-          <h2 className="title mb-1 text-2xl">Not ranked yet</h2>
-          <EntryList entries={unranked} pictures={pictures} />
+        <section className="mt-6">
+          <h2 className="font-bold">Not ranked yet</h2>
+          <EntryList entries={unranked} />
         </section>
       )}
-    </div>
+    </>
   );
 }

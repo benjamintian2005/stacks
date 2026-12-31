@@ -54,20 +54,20 @@ export default function AreaPicker({ current }: { current: string | null }) {
         <label htmlFor="area" className="mb-1 block font-bold">
           Your city
         </label>
-        <p className="mb-2 text-sm text-mute">
+        <p className="mb-2 text-mute">
           Shows you what people within about 50 miles did, and shows them you. Others see the name of the city, nothing more exact.
         </p>
         {current && (
-          <p className="mb-2 flex items-center justify-between gap-3 font-semibold">
+          <p className="mb-2 flex items-center justify-between gap-3">
             {current}
-            <button type="button" disabled={isPending} onClick={() => choose(null)} className="min-h-11 underline underline-offset-4">
+            <button type="button" disabled={isPending} onClick={() => choose(null)} className="link">
               Remove
             </button>
           </p>
         )}
         <div className="flex gap-2">
           <input id="area" value={text} maxLength={80} onChange={(e) => setText(e.target.value)} placeholder={current ? 'Change it' : 'Oakland'} autoComplete="address-level2" className="field min-w-0 flex-1" />
-          <button type="submit" disabled={isPending || !text.trim()} className="btn btn-quiet">
+          <button type="submit" disabled={isPending || !text.trim()} className="btn min-h-14">
             Find
           </button>
         </div>
@@ -76,14 +76,14 @@ export default function AreaPicker({ current }: { current: string | null }) {
         <ul className="mt-2">
           {cities.map((city) => (
             <li key={city.name}>
-              <button type="button" disabled={isPending} onClick={() => choose(city)} className="flex min-h-12 w-full items-center border-b border-line text-left font-semibold">
+              <button type="button" disabled={isPending} onClick={() => choose(city)} className="flex min-h-13 w-full items-center border-b border-line text-left">
                 {city.name}
               </button>
             </li>
           ))}
         </ul>
       )}
-      <p role="status" className="mt-1 text-sm text-mute">
+      <p role="status" className="mt-1 text-mute empty:hidden">
         {message}
       </p>
     </div>

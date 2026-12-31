@@ -80,24 +80,30 @@ in `lib/db.ts`.
      plain words, or says it can't tell. It can't invent a catalog entry. It also applies the three tests.
   3. Otherwise your own words start a new page, and the next person who does the same joins it. Once the AI has said it
      passes, it is suggested to everybody, so the bank grows by itself.
+- **Look**: Stacks is a stack of printed photos. A post is a print with the date in the corner, and one more print under it
+  for everybody else who did the same (up to four). Every card carries its own words: who did what, and the score, are
+  written on the edge below the photo. Tap the photo to turn it over: the note, comments and likes are on the back.
+  One size of plain lettering, no icons, one button at the bottom. The parts are `Print`, `Pile`, `Flip`, `Caption` and
+  `Line` in `components/`, the colours are in `app/globals.css`. The date is set in
+  [DSEG7](https://github.com/keshikan/DSEG) (SIL Open Font License, see `app/fonts`). The treehouse in the app icon was
+  photographed by Stefano Ferrario (CC0).
 - **Ranking**: nobody types a number. You say "liked it", "it was fine" or "didn't like it", then answer "which did
   you like more?" against things you felt the same about, whatever kind they are. Halving the list each time, 31
   rivals take 5 questions. The place in your ranking decides the score: 6.7 to 10 for things you liked, 3.4 to 6.6
   for fine, 0 to 3.3 for the rest. The rules are in `lib/ranking.ts`.
 - **Home** (`/`): posts from people you follow, people near you, or everyone.
-- **Experiences** (`/thing/[key]`): one page each, with who did it, average scores (one vote per person), how many
-  liked it, how often it won a matchup, and what people said. An activity has one page for the whole world, which you
-  can narrow to a place. A game or concert night has its own, and concert nights also count towards their tour.
-- **Want to do** (a tab on every profile, `lib/wants.ts`): type a plan ("swim with manatees"), or tap the bookmark on a
-  post or "Want to do" on a page. Plans are put in the past tense first (`lib/suggest/wish.ts`), so "build a treehouse"
+- **Experiences** (`/thing/[key]`): one page each, with everyone's photos of it side by side, how many people did it and
+  how many of them liked it. An activity has one page for the whole world, which you can narrow to a place. A game or concert night has its own, and concert nights also count towards their tour.
+- **Want to do** (on every profile, `lib/wants.ts`): type a plan ("swim with manatees"), or tap "Want to do" on the page
+  of an experience. Plans are put in the past tense first (`lib/suggest/wish.ts`), so "build a treehouse"
   leads to the page of those who built one. Pages show who wants to do it, lists show how many others do, and stacking
   something takes it off your list.
 - **Search** (`/search`): what people did, people, and anything new to stack. Typos are fine.
 - **Near you**: only for people who picked a city in Settings, and only shows others who did. The city's centre is
   stored rounded to about 10 km, and "near" means within about 50 miles.
 - **Everything is public** to anyone signed in, whatever you type, except between people who blocked each other.
-- **Profiles** (`/u/[username]`): a picture and cover you can move and zoom before saving, a bio, a link, a city,
-  followers and following, then the ranking (best first), posts and want to do list. Capitals in a username don't matter,
+- **Profiles** (`/u/[username]`): a pile with your best photo on top, or another one you choose, then the ranking (best
+  first) and the want to do list. On the back of the photo: your name, bio, link, city, followers and following. Capitals in a username don't matter,
   in links or when somebody picks one.
 - **Social**: follow, like, comment, reply, share. "@sam" in a post, comment or bio links to Sam, and Sam hears about it.
   You can edit the words, place and date of your posts, and delete your own comments and any comment on your posts.
@@ -109,7 +115,7 @@ in `lib/db.ts`.
   Mozilla or Microsoft, and encrypted on the way. iPhones need iOS 16.4 and Stacks on the Home Screen. A like that is taken back
   and given again isn't sent twice, likes on one post share one line, and moderators hear about the first report on something. Signing out stops
   them on that phone. It needs `VAPID_PRIVATE_KEY` (see `.env.example`); without it the app doesn't offer them.
-- **Blocking**: the "…" on a profile, post or comment. The two stop seeing each other's profile, posts, comments, likes and
+- **Blocking**: "More" on a profile, post or comment. The two stop seeing each other's profile, posts, comments, likes and
   mentions, and stop following each other. What the blocked person left under your posts is deleted, because everybody else
   would still see it. They aren't told. Undo it under Edit profile. Totals like "12 people went skydiving" still count both.
   Every query that shows people has to use `visibleTo` in `lib/safety.ts`.

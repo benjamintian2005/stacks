@@ -26,25 +26,25 @@ export default function SettingsForm({ initial }: { initial: { displayName: stri
   return (
     <form onSubmit={save} className="space-y-4">
       <div>
-        <label htmlFor="displayName" className="mb-1 block font-bold">
+        <label htmlFor="displayName" className="mb-1 block">
           Name
         </label>
         <input id="displayName" maxLength={50} autoComplete="name" value={values.displayName} onChange={(e) => set({ displayName: e.target.value })} className="field" />
       </div>
       <div>
         <div className="mb-1 flex items-baseline justify-between gap-3">
-          <label htmlFor="bio" className="font-bold">
+          <label htmlFor="bio" >
             Bio
           </label>
-          <span className="text-sm tabular-nums text-mute">
+          <span className="tabular-nums text-mute">
             {values.bio.length}/{LONGEST_BIO}
           </span>
         </div>
         <MentionField id="bio" rows={4} maxLength={LONGEST_BIO} value={values.bio} onChange={(bio) => set({ bio })} />
       </div>
       <div>
-        <label htmlFor="website" className="mb-1 block font-bold">
-          Link <span className="font-normal text-mute">(optional)</span>
+        <label htmlFor="website" className="mb-1 block">
+          Link <span className="text-mute">(optional)</span>
         </label>
         <input
           id="website"
@@ -61,11 +61,11 @@ export default function SettingsForm({ initial }: { initial: { displayName: stri
         />
       </div>
       {message && (
-        <p role={message.error ? 'alert' : 'status'} className={`font-semibold ${message.error ? 'text-red-700 dark:text-red-400' : ''}`}>
+        <p role={message.error ? 'alert' : 'status'} className={message.error ? 'text-bad' : undefined}>
           {message.text}
         </p>
       )}
-      <button type="submit" disabled={isSaving} className="btn btn-main w-full">
+      <button type="submit" disabled={isSaving} className="btn w-full">
         {isSaving ? 'Saving…' : 'Save'}
       </button>
     </form>

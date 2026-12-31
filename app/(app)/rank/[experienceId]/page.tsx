@@ -10,7 +10,7 @@ import { thingHref } from '@/lib/suggest/link';
 import { nameOf } from '@/lib/suggest/verbs';
 import { averages, picturesFor } from '@/lib/things';
 
-export const metadata: Metadata = { title: 'Which did you like more?' };
+export const metadata: Metadata = { title: 'Which was better?' };
 
 export default async function RankPage({ params }: { params: Promise<{ experienceId: string }> }) {
   const { experienceId } = await params;
@@ -33,9 +33,10 @@ export default async function RankPage({ params }: { params: Promise<{ experienc
   const toContender = (entry: typeof item): Contender => ({
     id: entry.id,
     title: nameOf(entry.catalogKey, entry.title),
-    category: entry.category,
-    detail: [formatDay(entry.experiencedAt), entry.location].filter(Boolean).join(' · '),
-    photoUrl: entry.photos[0]?.url ?? pictures.get(entry.catalogKey ?? '') ?? null,
+    detail: [formatDay(entry.experiencedAt), entry.location].filter(Boolean).join(', '),
+    photoUrl: entry.photos[0]?.url ?? null,
+    pictureUrl: pictures.get(entry.catalogKey ?? '') ?? null,
+    date: entry.experiencedAt,
   });
 
   return (

@@ -9,5 +9,5 @@ export async function GET(request: NextRequest) {
   const query = (request.nextUrl.searchParams.get('q') ?? '').trim().slice(0, 50);
   if (!query) return NextResponse.json([]);
   const people = await searchPeople(userId, query, 4);
-  return NextResponse.json(people.map(({ username, displayName, avatarUrl }) => ({ username, displayName, avatarUrl })));
+  return NextResponse.json(people.map(({ username, displayName }) => ({ username, displayName })));
 }

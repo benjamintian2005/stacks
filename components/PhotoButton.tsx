@@ -7,7 +7,7 @@ import { CANT_OPEN, openPicture } from '@/lib/picture';
 /** A button that opens the photo library, then lets you choose which part to use. */
 export default function PhotoButton({
   children,
-  className = 'btn btn-quiet min-h-11 cursor-pointer px-3 text-sm',
+  className = 'link cursor-pointer',
   onPicture,
   ...crop
 }: {
@@ -17,7 +17,6 @@ export default function PhotoButton({
   onPicture: (picture: Blob) => Promise<void>;
   aspect: number;
   width: number;
-  round?: boolean;
 }) {
   const id = useId();
   const [image, setImage] = useState<HTMLImageElement | null>(null);
@@ -48,7 +47,7 @@ export default function PhotoButton({
         {children}
       </label>
       {error && (
-        <span role="alert" className="font-semibold text-red-700 dark:text-red-400">
+        <span role="alert" className="text-bad">
           {error}
         </span>
       )}

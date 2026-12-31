@@ -37,12 +37,12 @@ export async function drawJpeg(image: HTMLImageElement, part: Rect, width: numbe
 const LONGEST_SIDE = 2048;
 
 /** Phone photos are far bigger than any screen shows them, and slow to send. GIFs would stop moving. */
-export async function shrinkPhoto(file: File): Promise<Blob> {
-  if (file.type === 'image/gif') return file;
+export async function shrinkPhoto(file: File): Promise<{ picture: Blob; isTall: boolean }> {
   const image = await openPicture(file);
   try {
     const { naturalWidth: width, naturalHeight: height } = image;
-    return await drawJpeg(image, { left: 0, top: 0, width, height }, Math.round(width * Math.min(1, LONGEST_SIDE / Math.max(width, height))));
+    const picture = file.type === 'image/gif' ? file : await drawJpeg(image, { left: 0, top: 0, width, height }, Math.round(width * Math.min(1, LONGEST_SIDE / Math.max(width, height))));
+    return { picture, isTall: height > width };
   } finally {
     URL.revokeObjectURL(image.src);
   }
@@ -54,7 +54,7 @@ export async function uploadPicture(picture: Blob, name: string): Promise<string
     return (await upload(name, picture, { access: 'public', contentType: picture.type, handleUploadUrl: '/api/upload' })).url;
   }
   const body = new FormData();
-  body.set('file', new File([picture], 'photo', { type: picture.type }));
+  body.set('file', new File([picture], name, { type: picture.type }));
   const response = await fetch('/api/upload/local', { method: 'POST', body });
   const result = (await response.json()) as { url?: string; error?: string };
   if (!result.url) throw new Error(result.error ?? 'Upload failed');

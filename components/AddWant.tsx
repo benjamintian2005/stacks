@@ -72,9 +72,9 @@ export default function AddWant({ areaName }: { areaName: string | null }) {
         if (isClear) add(best);
         else setIsAdding(true);
       }}
-      className="border-b border-line p-4"
+      className="mb-2"
     >
-      <label htmlFor={inputId} className="mb-1 block font-bold">
+      <label htmlFor={inputId} className="sr-only">
         What do you want to do?
       </label>
       <div className="flex gap-2">
@@ -84,7 +84,7 @@ export default function AddWant({ areaName }: { areaName: string | null }) {
           maxLength={200}
           autoComplete="off"
           enterKeyHint="done"
-          placeholder="Swim with manatees"
+          placeholder="What do you want to do?"
           onChange={(e) => {
             setText(e.target.value);
             setIsAdding(false);
@@ -92,7 +92,7 @@ export default function AddWant({ areaName }: { areaName: string | null }) {
           }}
           className="field min-w-0 flex-1"
         />
-        <button type="submit" disabled={isPending || waiting || !text.trim()} className="btn btn-main shrink-0">
+        <button type="submit" disabled={isPending || waiting || !text.trim()} className="btn min-h-14 shrink-0">
           Add
         </button>
       </div>
@@ -107,14 +107,14 @@ export default function AddWant({ areaName }: { areaName: string | null }) {
           ))}
           {mustChoose && (
             <li>
-              <button type="button" onClick={() => add(null)} className="flex min-h-12 w-full items-center px-1 text-left font-semibold">
+              <button type="button" onClick={() => add(null)} className="flex min-h-13 w-full items-center border-b border-line text-left">
                 None of these, add “{withoutWanting(text)}”
               </button>
             </li>
           )}
         </ul>
       )}
-      <p role="status" className="mt-1 min-h-6 text-sm text-mute">
+      <p role="status" className="mt-1 text-mute empty:hidden">
         {message || (waiting ? 'Working out what that is…' : mustChoose ? 'Which one is it?' : reason && text.trim() && !best ? WHY_NOT_WANT[reason] : '')}
       </p>
     </form>

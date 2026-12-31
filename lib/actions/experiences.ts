@@ -77,7 +77,8 @@ export async function logExperience(input: LogExperienceInput): Promise<{ error:
   });
 
   revalidatePath('/', 'layout');
-  redirect(rivals > 0 ? `/rank/${id}` : `/experience/${id}`);
+  // Going back shouldn't lead to the form again.
+  redirect(rivals > 0 ? `/rank/${id}` : `/experience/${id}`, 'replace');
 }
 
 const rivalsOf = (stack: { reaction: Reaction }[], reaction: Reaction) => stack.filter((item) => item.reaction === reaction).length;
@@ -99,13 +100,13 @@ export async function reactToExperience(experienceId: string, reaction: Reaction
   if (rivals === null) return { error: "That experience doesn't exist any more" };
 
   revalidatePath('/', 'layout');
-  redirect(rivals > 0 ? `/rank/${experienceId}` : `/experience/${experienceId}`);
+  redirect(rivals > 0 ? `/rank/${experienceId}` : `/experience/${experienceId}`, 'replace');
 }
 
 const editSchema = logSchema.pick({ description: true, location: true, experiencedAt: true });
 
 /** Changes what you said about it, and when and where it was. What you did stays: that decides the page and the rank. */
-export async function editExperience(experienceId: string, input: z.infer<typeof editSchema>): Promise<{ error: string }> {
+export async function editExperience(experienceId: string, input: z.infer<typeof editSchema>): Promise<{ error: string } | null> {
   const userId = await requireUserId();
   const parsed = editSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? 'Something is missing' };
@@ -124,7 +125,7 @@ export async function editExperience(experienceId: string, input: z.infer<typeof
   if (!isDone) return { error: "That experience doesn't exist any more" };
 
   revalidatePath('/', 'layout');
-  redirect(`/experience/${experienceId}`);
+  return null;
 }
 
 export async function deleteExperience(experienceId: string) {

@@ -142,8 +142,8 @@ describe('editing a post', () => {
     const [shown] = await findPosts('me', { id });
     expect(shown).toMatchObject({ description: 'with @sam_x and @ana_x', location: 'Oahu', title: 'skydiving' });
     expect(shown.mentions.sort()).toEqual(['ana_x', 'sam_x']);
-    expect((await as('sam', () => editExperience(id, { description: 'mine now', location: '', experiencedAt: '2026-11-30' }))).error).toBeTruthy();
-    expect((await editExperience(id, { description: '', location: '', experiencedAt: 'soon' })).error).toBeTruthy();
+    expect((await as('sam', () => editExperience(id, { description: 'mine now', location: '', experiencedAt: '2026-11-30' })))?.error).toBeTruthy();
+    expect((await editExperience(id, { description: '', location: '', experiencedAt: 'soon' }))?.error).toBeTruthy();
     expect((await findPosts('me', { id }))[0].description).toBe('with @sam_x and @ana_x');
   });
 

@@ -11,9 +11,9 @@ export default async function WelcomePage() {
   }
 
   return (
-    <div className="flex min-h-dvh items-center justify-center px-4">
+    <div className="flex min-h-dvh items-center justify-center px-6">
       <div className="w-full max-w-md">
-        <h1 className="title mb-2 text-4xl">Who are you?</h1>
+        <h1 className="font-bold">Who are you?</h1>
         <p className="mb-6 text-mute">This is how other people on Stacks will find and mention you.</p>
         <WelcomeForm accountPicture={await accountPicture()} folder={ownFolder(userId)} />
       </div>

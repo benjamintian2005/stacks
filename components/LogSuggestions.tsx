@@ -12,8 +12,8 @@ export default function LogSuggestions({ query, areaName, listed }: { query: str
   const things = suggestions.filter((suggestion) => suggestion.source !== 'yours' && suggestion.source !== 'others' && !listed.includes(suggestion.key ?? ''));
 
   return (
-    <section className="mt-8">
-      <h2 className="title mb-1 text-2xl">Nobody here yet</h2>
+    <section className="mt-6">
+      <h2 className="font-bold">Nobody here yet</h2>
       <ul>
         {things.map((suggestion) => (
           <li key={suggestionId(suggestion)}>
@@ -23,12 +23,12 @@ export default function LogSuggestions({ query, areaName, listed }: { query: str
           </li>
         ))}
       </ul>
-      <p role="status" className="text-sm text-mute">
+      <p role="status" className="text-mute">
         {things.length === 0 && status === 'waiting' && 'Looking…'}
         {things.length === 0 && status === 'failed' && "Couldn't look that up right now."}
       </p>
       {(status === 'done' || status === 'failed') && <SearchMapButton key={query} onSearch={searchMap} />}
-      <Link href={`/log?q=${encodeURIComponent(query)}`} className="flex min-h-12 items-center font-bold underline underline-offset-4">
+      <Link href={`/log?q=${encodeURIComponent(query)}`} className="link [overflow-wrap:anywhere]">
         Stack “{query}”
       </Link>
     </section>

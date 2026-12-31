@@ -1,10 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { Share } from 'lucide-react';
 
 /** The phone's own share sheet, or a copied link where there is none. */
-export default function ShareButton({ path, title, children, className = 'btn btn-quiet' }: { path: string; title: string; children: React.ReactNode; className?: string }) {
+export default function ShareButton({ path, title, children, className = 'link' }: { path: string; title: string; children: React.ReactNode; className?: string }) {
   const [message, setMessage] = useState('');
 
   const share = async () => {
@@ -22,10 +21,9 @@ export default function ShareButton({ path, title, children, className = 'btn bt
   return (
     <>
       <button type="button" onClick={() => void share()} className={className}>
-        <Share className="h-5 w-5" aria-hidden />
         {children}
       </button>
-      <span role="status" className={message ? 'min-w-0 self-center break-all text-sm font-semibold' : 'sr-only'}>
+      <span role="status" className={message ? 'min-w-0 self-center break-all' : 'sr-only'}>
         {message}
       </span>
     </>

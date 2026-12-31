@@ -2,8 +2,7 @@ import { getDb } from './db';
 import type { Prisma } from './generated/prisma';
 import { realMentions } from './people';
 import { visibleTo } from './safety';
-import { averages, picturesFor } from './things';
-import { wantsAmong } from './wants';
+import { averages } from './things';
 
 const postSelect = (userId: string) =>
   ({
@@ -19,18 +18,20 @@ const postSelect = (userId: string) =>
     experiencedAt: true,
     createdAt: true,
     photos: { select: { id: true, url: true }, orderBy: { position: 'asc' } },
-    user: { select: { id: true, username: true, displayName: true, avatarUrl: true, followers: { where: { followerId: userId }, select: { followerId: true } } } },
+    user: { select: { id: true, username: true, displayName: true } },
+    // The latest few, for the back of the photo.
+    comments: { where: { user: visibleTo(userId) }, select: { id: true, text: true, user: { select: { username: true, displayName: true } } }, orderBy: { createdAt: 'desc' }, take: 2 },
     likes: { where: { userId }, select: { userId: true } },
     _count: { select: { likes: { where: { user: visibleTo(userId) } }, comments: { where: { user: visibleTo(userId) } } } },
   }) satisfies Prisma.ExperienceSelect;
 
 export type PostData = Prisma.ExperienceGetPayload<{ select: ReturnType<typeof postSelect> }> & {
-  pictureUrl: string | null;
+  isMine: boolean;
   /** How many other people did the same thing. */
   others: number;
-  /** Whether this is on your want to do list. Null when you did it yourself. */
-  wanted: boolean | null;
-  /** People mentioned in the note who exist, in lower case. */
+  /** Whether you are one of those others. */
+  youToo: boolean;
+  /** People mentioned in the notes and comments who exist, in lower case. */
   mentions: string[];
 };
 
@@ -38,12 +39,17 @@ export type PostData = Prisma.ExperienceGetPayload<{ select: ReturnType<typeof p
 export async function findPosts(userId: string, where: Prisma.ExperienceWhereInput, take = 50): Promise<PostData[]> {
   const posts = await getDb().experience.findMany({ where: { AND: [where, { user: visibleTo(userId) }] }, select: postSelect(userId), orderBy: { createdAt: 'desc' }, take });
   const keys = [...new Set(posts.flatMap((post) => post.catalogKey ?? []))];
-  const [pictures, counts, wants, mentions] = await Promise.all([picturesFor(keys), averages(keys), wantsAmong(userId, keys), realMentions(posts.map((post) => post.description))]);
+  const [counts, yours, mentions] = await Promise.all([
+    averages(keys),
+    getDb().experience.findMany({ where: { userId, catalogKey: { in: keys } }, distinct: ['catalogKey'], select: { catalogKey: true } }),
+    realMentions(posts.flatMap((post) => [post.description, ...post.comments.map((comment) => comment.text)])),
+  ]);
+  const didIt = new Set(yours.map(({ catalogKey }) => catalogKey));
   return posts.map((post) => ({
     ...post,
-    pictureUrl: pictures.get(post.catalogKey ?? '') ?? null,
+    isMine: post.user.id === userId,
     others: Math.max(0, (counts.get(post.catalogKey ?? '')?.people ?? 1) - 1),
-    wanted: wants.get(post.catalogKey ?? '') ?? null,
+    youToo: post.user.id !== userId && didIt.has(post.catalogKey),
     mentions,
   }));
 }

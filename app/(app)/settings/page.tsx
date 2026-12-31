@@ -24,27 +24,22 @@ export default async function SettingsPage() {
 
   return (
     <div className="page">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h1 className="title text-4xl">Edit profile</h1>
-        <Link href={`/u/${profile.username}`} className="flex min-h-11 shrink-0 items-center font-bold underline underline-offset-4">
-          See it
-        </Link>
-      </div>
+      <h1 className="mb-4 font-bold">Edit profile</h1>
       <ProfilePictures person={profile} folder={ownFolder(profile.id)} />
       <div className="mt-6">
         <SettingsForm initial={{ displayName: profile.displayName ?? '', bio: profile.bio ?? '', website: profile.website ? websiteLabel(profile.website) : '' }} />
       </div>
       {publicKey && (
-        <section id="notifications" className="mt-8 border-t border-line pt-6">
-          <h2 className="mb-1 font-bold">Notifications</h2>
+        <section id="notifications" className="mt-9.5">
+          <h2 className="font-bold">Notifications</h2>
           <PushSwitch publicKey={publicKey} user={profile.id} />
         </section>
       )}
-      <section id="city" className="mt-8 border-t border-line pt-6">
+      <section id="city" className="mt-9.5">
         <AreaPicker current={profile.areaName} />
       </section>
       {blocked.length > 0 && (
-        <section className="mt-8 border-t border-line pt-6">
+        <section className="mt-9.5">
           <h2 className="font-bold">People you blocked</h2>
           <ul>
             {blocked.map((person) => (
@@ -58,16 +53,16 @@ export default async function SettingsPage() {
         </section>
       )}
       {profile.isModerator && (
-        <section className="mt-8 border-t border-line pt-6">
+        <section className="mt-9.5">
           <h2 className="font-bold">Reports</h2>
           <p className="text-mute">You look at what people report here.</p>
-          <Link href="/reports" className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">
+          <Link href="/reports" className="link">
             {cases === 0 ? 'Nothing waiting' : cases === 1 ? '1 to look at' : `${cases} to look at`}
           </Link>
         </section>
       )}
       {!isLocalMode && (
-        <section className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-6">
+        <section className="mt-9.5 flex items-center justify-between gap-3">
           <div>
             <h2 className="font-bold">Account</h2>
             <p className="text-mute">Signing in and out, for @{profile.username}</p>

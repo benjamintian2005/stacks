@@ -14,7 +14,7 @@ import { findProfile, followersOf, followingOf, likersOf } from '@/lib/people';
 import { findPosts } from '@/lib/posts';
 import { blockedBy, countCases, openCases, suspendedPeople, visibleTo } from '@/lib/safety';
 import { popularThings, searchPeople } from '@/lib/search';
-import { averageOf, averages, placesOf, recordOf, searchThings } from '@/lib/things';
+import { averageOf, averages, crowdOf, placesOf, searchThings } from '@/lib/things';
 import { wantersOf } from '@/lib/wants';
 
 // The real actions against a real, in-memory Postgres, like stack.db.test.ts.
@@ -270,7 +270,7 @@ describe('moderating', () => {
     await report({ kind: 'PERSON', targetId: 'sam', reason: 'SPAM', note: '' });
     const totals = async () => [
       (await averageOf('did:skydiving'))?.people, (await averages(['did:skydiving'])).get('did:skydiving')?.people,
-      (await recordOf('did:skydiving')).reactions.LIKED, (await placesOf('did:skydiving'))[0].people,
+      (await crowdOf('did:skydiving')).liked, (await placesOf('did:skydiving'))[0].people,
     ];
     expect(await totals()).toEqual([2, 2, 2, 2]);
 

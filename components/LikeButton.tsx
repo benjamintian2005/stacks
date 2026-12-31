@@ -1,7 +1,6 @@
 'use client';
 
 import { useOptimistic, useTransition } from 'react';
-import { Heart } from 'lucide-react';
 import { setLike } from '@/lib/actions/likes';
 
 export default function LikeButton({ experienceId, count, liked }: { experienceId: string; count: number; liked: boolean }) {
@@ -16,16 +15,9 @@ export default function LikeButton({ experienceId, count, liked }: { experienceI
     });
 
   return (
-    <button
-      type="button"
-      disabled={isPending}
-      onClick={toggle}
-      aria-pressed={shown.liked}
-      aria-label={`Like, ${shown.count} so far`}
-      className={`flex min-h-11 min-w-11 items-center gap-1.5 px-2.5 font-semibold ${shown.liked ? 'text-rose-600 dark:text-rose-400' : ''}`}
-    >
-      <Heart className="h-5 w-5" fill={shown.liked ? 'currentColor' : 'none'} aria-hidden />
-      {shown.count > 0 && shown.count}
+    <button type="button" disabled={isPending} onClick={toggle} aria-pressed={shown.liked} aria-label={`Like, ${shown.count} so far`} className={`link disabled:text-ink ${shown.liked ? 'font-bold' : ''}`}>
+      {shown.liked ? 'Liked' : 'Like'}
+      {shown.count > 0 && ` (${shown.count})`}
     </button>
   );
 }

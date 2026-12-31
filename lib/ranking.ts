@@ -8,12 +8,6 @@
 export const REACTIONS = ['LIKED', 'FINE', 'DISLIKED'] as const;
 export type Reaction = (typeof REACTIONS)[number];
 
-export const REACTION_LABEL: Record<Reaction, string> = {
-  LIKED: 'Liked it',
-  FINE: 'It was fine',
-  DISLIKED: "Didn't like it",
-};
-
 /** Lowest and highest score each reaction can end up with. */
 const BAND: Record<Reaction, [number, number]> = { LIKED: [6.7, 10], FINE: [3.4, 6.6], DISLIKED: [0, 3.3] };
 

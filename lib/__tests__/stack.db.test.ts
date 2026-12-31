@@ -13,7 +13,7 @@ import { findPosts } from '@/lib/posts';
 import type { Reaction } from '@/lib/ranking';
 import { didKey } from '@/lib/suggest/verbs';
 import { popularThings, searchPeople } from '@/lib/search';
-import { averageOf, averages, completeThing, getThing, isStackable, placesOf, recordOf, searchThings } from '@/lib/things';
+import { averageOf, averages, completeThing, getThing, isStackable, crowdOf, placesOf, searchThings } from '@/lib/things';
 import { wantersOf, wantsOf } from '@/lib/wants';
 
 // The real server actions and migrations against a real, in-memory Postgres. Only sign-in, Next's
@@ -144,11 +144,15 @@ describe('known things', () => {
     expect((await averageOf('wikipedia:7:2024-10-26'))?.people).toBe(1);
   });
 
-  it('keep track of reactions and matchups', async () => {
+  it('count the people who liked it, each once', async () => {
     await log(['Walk', 'LIKED']);
     const [mine, walk] = [(await getDb().experience.findFirstOrThrow({ where: { userId, catalogKey: 'wikipedia:5' } })).id, await idOf('Walk')];
     await placeExperience(mine, { aboveId: null, belowId: walk }, [{ winnerId: mine, loserId: walk }]);
-    expect(await recordOf('wikipedia:5')).toEqual({ reactions: { LIKED: 1, FINE: 2, DISLIKED: 1 }, won: 1, lost: 0 });
+    expect((await crowdOf('wikipedia:5')).liked).toBe(1);
+    await logExperience(entry('Again', 'LIKED', known('wikipedia:5', 'Again')));
+    expect((await crowdOf('wikipedia:5')).liked).toBe(1);
+    expect((await crowdOf('wikipedia:999')).liked).toBe(0);
+    expect(await getDb().matchup.findMany({ select: { winnerId: true, loserId: true } })).toContainEqual({ winnerId: mine, loserId: walk });
   });
 
   it('can be found by anyone, typos and own wording included', async () => {
@@ -249,7 +253,7 @@ describe('want to do', () => {
     expect(await wantsOf('other-user', userId)).toHaveLength(2);
   });
 
-  it('shows who else wants to, people you follow first, and what a post means to you', async () => {
+  it('shows who else wants to, people you follow first', async () => {
     for (const user of ['third-user', 'other-user']) await as(user, () => addWant(want('skydiving')));
     await addWant(want('skydiving'));
     expect((await wantsOf(userId, userId))[0].others).toBe(2);
@@ -258,10 +262,6 @@ describe('want to do', () => {
     const all = await wantersOf('did:skydiving', 'local-user', ['third-user']);
     expect([all.count, all.people.map(({ id }) => id)]).toEqual([2, ['third-user', 'other-user']]);
     expect((await wantersOf('did:skydiving', 'local-user', [], ['other-user'])).count).toBe(1);
-    await as('other-user', async () => { await logExperience(entry('skydiving', 'LIKED')); await logExperience(entry('karaoke', 'LIKED')); });
-    await addWant(want('skydiving'));
-    expect((await findPosts(userId, {})).map((post) => [post.title, post.wanted])).toEqual([['karaoke', false], ['skydiving', true]]);
-    expect((await findPosts('other-user', {})).map((post) => post.wanted)).toEqual([null, null]);
   });
 
   it('refuses what is over or makes no sense', async () => {
@@ -288,15 +288,25 @@ describe('people nearby', () => {
 });
 
 describe('feed and people', () => {
-  it('lists newest first with the picture of the thing', async () => {
+  it('lists newest first', async () => {
     await logExperience(entry('Peak', 'LIKED', { ...known('wikipedia:5', 'Peak'), description: 'Windy!' }));
-    await getDb().thing.update({ where: { key: 'wikipedia:5' }, data: { imageUrl: 'https://upload.wikimedia.org/x.jpg' } });
     await as('other-user', () => log(['Nap', 'LIKED']));
     const posts = await findPosts(userId, { userId: { in: ['local-user', 'other-user'] } });
-    expect(posts.map((p) => [p.user.username, p.title, p.description, p.pictureUrl])).toEqual([
-      ['other', 'Nap', null, null],
-      ['me', 'Peak', 'Windy!', 'https://upload.wikimedia.org/x.jpg'],
+    expect(posts.map((p) => [p.user.username, p.title, p.description])).toEqual([
+      ['other', 'Nap', null],
+      ['me', 'Peak', 'Windy!'],
     ]);
+  });
+
+  it('says who else did it, and whether you did', async () => {
+    const peak = known('wikipedia:5', 'Peak');
+    await as('other-user', async () => { await logExperience(entry('Peak', 'LIKED', peak)); await logExperience(entry('Peak', 'FINE', peak)); await log(['Nap', 'LIKED']); });
+    await as('third-user', () => logExperience(entry('Peak', 'LIKED', peak)));
+    const seen = async () => (await findPosts(userId, { userId: 'other-user' })).map((p) => [p.title, p.isMine, p.others, p.youToo]);
+    expect(await seen()).toEqual([['Nap', false, 0, false], ['Peak', false, 1, false], ['Peak', false, 1, false]]);
+    await logExperience(entry('Peak', 'LIKED', peak));
+    expect((await seen())[1]).toEqual(['Peak', false, 2, true]);
+    expect((await findPosts(userId, { userId })).map((p) => [p.isMine, p.others, p.youToo])).toEqual([[true, 2, false]]);
   });
 
   it('finds people by part of their name, but not yourself', async () => {

@@ -2,7 +2,6 @@
 
 import { useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
-import Avatar from '@/components/Avatar';
 import MentionField from '@/components/MentionField';
 import RichText from '@/components/RichText';
 import SafetyMenu from '@/components/SafetyMenu';
@@ -13,7 +12,7 @@ export type CommentData = {
   text: string;
   /** "3h" */
   when: string;
-  user: { id: string; username: string; displayName: string | null; avatarUrl: string | null };
+  user: { id: string; username: string; displayName: string | null };
 };
 
 const FAILED = "That didn't save. Check your connection and try again.";
@@ -53,47 +52,38 @@ export default function Comments({ experienceId, comments, me, isMine, mentions 
     <>
       <ul>
         {comments.map((comment) => (
-          <li key={comment.id} className="mb-3 flex gap-3">
-            <Link href={`/u/${comment.user.username}`} tabIndex={-1} aria-hidden className="h-9">
-              <Avatar person={comment.user} size="h-9 w-9 text-base" />
-            </Link>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm">
-                <Link href={`/u/${comment.user.username}`} className="font-extrabold hover:underline">
-                  {comment.user.displayName || comment.user.username}
-                </Link>{' '}
-                <span className="text-mute">
-                  @{comment.user.username} · {comment.when}
-                </span>
-              </p>
-              <p className="whitespace-pre-wrap leading-snug [overflow-wrap:anywhere]">
-                <RichText text={comment.text} mentions={mentions} />
-              </p>
-              <div className="-ml-2 flex text-sm font-bold text-mute">
-                {comment.user.id !== me && (
-                  <button type="button" onClick={() => reply(comment.user.username)} aria-label={`Reply to ${comment.user.username}`} className="min-h-11 px-2">
-                    Reply
-                  </button>
-                )}
-                {(comment.user.id === me || isMine) && (
-                  <button type="button" disabled={isPending} onClick={() => remove(comment)} aria-label={`Delete the comment by ${comment.user.username}`} className="min-h-11 px-2">
-                    Delete
-                  </button>
-                )}
-                {comment.user.id !== me && <SafetyMenu kind="COMMENT" targetId={comment.id} person={{ id: comment.user.id, username: comment.user.username }} />}
-              </div>
+          <li key={comment.id} className="mt-1">
+            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+              <Link href={`/u/${comment.user.username}`} className="hover:underline">
+                {comment.user.displayName || comment.user.username}
+              </Link>
+              : <RichText text={comment.text} mentions={mentions} />
+            </p>
+            <div className="flex items-center gap-5.5 text-mute">
+              <span>{comment.when}</span>
+              {comment.user.id !== me && (
+                <button type="button" onClick={() => reply(comment.user.username)} aria-label={`Reply to ${comment.user.username}`} className="link">
+                  Reply
+                </button>
+              )}
+              {(comment.user.id === me || isMine) && (
+                <button type="button" disabled={isPending} onClick={() => remove(comment)} aria-label={`Delete the comment by ${comment.user.username}`} className="link">
+                  Delete
+                </button>
+              )}
+              {comment.user.id !== me && <SafetyMenu kind="COMMENT" targetId={comment.id} person={{ id: comment.user.id, username: comment.user.username }} />}
             </div>
           </li>
         ))}
       </ul>
-      <form onSubmit={submit} className="mt-1 flex items-start gap-2">
-        <MentionField fieldRef={fieldRef} value={text} onChange={setText} maxLength={2000} aria-label="Add a comment" placeholder="Add a comment" />
-        <button type="submit" disabled={isPending || !text.trim()} className="btn btn-main shrink-0">
-          Post
+      <form onSubmit={submit} className="mt-2 flex items-start gap-3">
+        <MentionField fieldRef={fieldRef} value={text} onChange={setText} maxLength={2000} aria-label="Write a comment" placeholder="Write something" />
+        <button type="submit" disabled={isPending || !text.trim()} className="link min-h-14 shrink-0">
+          Send
         </button>
       </form>
       {error && (
-        <p role="alert" className="mt-2 font-semibold text-red-700 dark:text-red-400">
+        <p role="alert" className="mt-2 text-bad">
           {error}
         </p>
       )}

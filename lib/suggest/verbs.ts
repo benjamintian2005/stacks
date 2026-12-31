@@ -111,6 +111,9 @@ export function sentence(post: { verb: string | null; title: string; catalogKey:
   return isActivity(post.catalogKey) ? USUAL_VERB : verbsFor(post)[0];
 }
 
+/** The same without the name: "watched it", "went", "ate there". */
+export const didIt = (verb: string) => (verb === 'went to' ? 'went' : / at$/.test(verb) ? verb.replace(/ at$/, ' there') : `${verb} it`);
+
 const PAST_TENSE =
   /^(?:(?!(?:speed|seed|weed|feed|need|bed|red)\b)\w{2,}ed|went|took|got|ate|saw|made|ran|rode|swam|flew|drove|built|met|won|lost|caught|held|fed|broke|sang|gave|found|slept|spent|stood|threw|wore|wrote|did|had|left|quit|bought|sold|taught|dove|hit|shot|sat|drank|fell|snuck|grew|drew|fought|froze|blew|brought|chose|dug|spun|swung|woke|spoke|led|lit)$/i;
 

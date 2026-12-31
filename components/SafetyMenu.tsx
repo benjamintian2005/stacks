@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState, useTransition } from 'react';
-import { Ellipsis } from 'lucide-react';
 import { blockPerson, report } from '@/lib/actions/safety';
 import { KIND_LABEL, REASON_LABEL, REASONS, type ReportKind, type ReportReason } from '@/lib/reasons';
 
@@ -20,15 +19,15 @@ type Step = 'menu' | 'report' | 'sent' | 'block';
 
 const FAILED = "That didn't work. Check your connection and try again.";
 
-/** "…" next to something somebody else made: report it, or block them. */
-export default function SafetyMenu({ className = 'flex min-h-11 min-w-11 items-center justify-center', ...props }: Props) {
+/** "More" next to something somebody else made: report it, or block them. */
+export default function SafetyMenu({ className = 'link', ...props }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const { kind, person } = props;
 
   return (
     <>
       <button type="button" aria-haspopup="dialog" aria-label={`More about ${kind === 'PERSON' ? `@${person.username}` : `the ${KIND_LABEL[kind]} by @${person.username}`}`} onClick={() => setIsOpen(true)} className={className}>
-        <Ellipsis className="h-5 w-5" aria-hidden />
+        More
       </button>
       {isOpen && <SafetyDialog {...props} onClose={() => setIsOpen(false)} />}
     </>
@@ -72,22 +71,22 @@ function SafetyDialog({ kind, targetId, person, isBlocked = false, leave = false
   }[step];
 
   return (
-    <dialog ref={dialogRef} aria-labelledby="safety-title" onClose={onClose} className="m-auto w-[min(26rem,calc(100vw-1.5rem))] rounded-2xl bg-ground p-4 text-left text-base font-normal text-ink backdrop:bg-black/70">
-      <h2 id="safety-title" ref={headingRef} tabIndex={-1} className="title text-2xl outline-none">
+    <dialog ref={dialogRef} aria-labelledby="safety-title" onClose={onClose} className="m-auto paper w-[min(26rem,calc(100vw-1.5rem))] p-5 text-left backdrop:bg-black/60">
+      <h2 id="safety-title" ref={headingRef} tabIndex={-1} className="font-bold outline-none">
         {title}
       </h2>
 
       {step === 'menu' && (
-        <div className="mt-4 grid gap-2">
-          <button type="button" onClick={() => go('report')} className="btn btn-quiet">
+        <div className="mt-2 grid justify-items-start">
+          <button type="button" onClick={() => go('report')} className="link">
             Report this {KIND_LABEL[kind]}
           </button>
           {!isBlocked && (
-            <button type="button" onClick={() => go('block')} className="btn btn-quiet">
+            <button type="button" onClick={() => go('block')} className="link">
               Block {at}
             </button>
           )}
-          <button type="button" onClick={close} className="btn">
+          <button type="button" onClick={close} className="link">
             Cancel
           </button>
         </div>
@@ -110,17 +109,17 @@ function SafetyDialog({ kind, targetId, person, isBlocked = false, leave = false
               </label>
             ))}
           </fieldset>
-          <label htmlFor="safety-note" className="mb-1 mt-4 block font-bold">
-            Anything to add? <span className="font-normal text-mute">(optional)</span>
+          <label htmlFor="safety-note" className="mb-1 mt-4 block">
+            Anything to add? <span className="text-mute">(optional)</span>
           </label>
           <textarea id="safety-note" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} className="field" />
-          <p className="mt-1 text-sm text-mute">{at} won&apos;t be told.</p>
+          <p className="mt-1 text-mute">{at} won&apos;t be told.</p>
           <Problem error={error} />
           <Buttons>
-            <button type="button" onClick={close} className="btn btn-quiet flex-1">
+            <button type="button" onClick={close} className="btn flex-1">
               Cancel
             </button>
-            <button type="submit" disabled={isPending} className="btn btn-main flex-1">
+            <button type="submit" disabled={isPending} className="btn flex-1">
               {isPending ? 'Sending…' : 'Send'}
             </button>
           </Buttons>
@@ -132,11 +131,11 @@ function SafetyDialog({ kind, targetId, person, isBlocked = false, leave = false
           <p className="mt-2">{isBlocked ? "You won't see each other in the meantime." : `If you don't want to see ${at} any more, block them too.`}</p>
           <Buttons>
             {!isBlocked && (
-              <button type="button" onClick={() => go('block')} className="btn btn-quiet flex-1">
+              <button type="button" onClick={() => go('block')} className="btn flex-1">
                 Block {at}
               </button>
             )}
-            <button type="button" onClick={close} className="btn btn-main flex-1">
+            <button type="button" onClick={close} className="btn flex-1">
               Done
             </button>
           </Buttons>
@@ -150,13 +149,13 @@ function SafetyDialog({ kind, targetId, person, isBlocked = false, leave = false
             <li>You stop following each other.</li>
             <li>Their likes and comments on your posts are deleted for good.</li>
           </ul>
-          <p className="mt-2 text-sm text-mute">They won&apos;t be told. You can unblock them later in Edit profile.</p>
+          <p className="mt-2 text-mute">They won&apos;t be told. You can unblock them later in Edit profile.</p>
           <Problem error={error} />
           <Buttons>
-            <button type="button" onClick={close} className="btn btn-quiet flex-1">
+            <button type="button" onClick={close} className="btn flex-1">
               Cancel
             </button>
-            <button type="button" disabled={isPending} onClick={() => run(() => blockPerson(person.id, leave), close)} className="btn btn-main flex-1">
+            <button type="button" disabled={isPending} onClick={() => run(() => blockPerson(person.id, leave), close)} className="btn flex-1">
               {isPending ? 'Blocking…' : 'Block'}
             </button>
           </Buttons>
@@ -169,7 +168,7 @@ function SafetyDialog({ kind, targetId, person, isBlocked = false, leave = false
 const Buttons = ({ children }: { children: React.ReactNode }) => <div className="mt-4 flex flex-wrap gap-2">{children}</div>;
 const Problem = ({ error }: { error: string | null }) =>
   error && (
-    <p role="alert" className="mt-2 font-semibold text-red-700 dark:text-red-400">
+    <p role="alert" className="mt-2 text-bad">
       {error}
     </p>
   );

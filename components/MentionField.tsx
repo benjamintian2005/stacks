@@ -1,10 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Avatar from '@/components/Avatar';
 import { typingMention } from '@/lib/mentions';
 
-type Found = { username: string; displayName: string | null; avatarUrl: string | null };
+type Found = { username: string; displayName: string | null };
 
 /** A text field that helps with "@sam": people show up under it as you type their name. */
 export default function MentionField({
@@ -82,13 +81,12 @@ export default function MentionField({
     <div className="min-w-0 flex-1">
       {rows ? <textarea rows={rows} {...shared} /> : <input {...(shared as React.ComponentProps<'input'>)} />}
       {isOpen && (
-        <ul aria-label="People to mention" className="mt-1 overflow-hidden rounded-lg border-[1.5px] border-line">
+        <ul aria-label="People to mention" className="paper mt-1.5">
           {people.map((person) => (
             <li key={person.username} className="border-b border-line last:border-0">
-              <button type="button" onClick={() => choose(person.username)} className="flex min-h-12 w-full items-center gap-3 px-3 py-1.5 text-left">
-                <Avatar person={person} size="h-8 w-8 text-sm" />
+              <button type="button" onClick={() => choose(person.username)} className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left">
                 <span className="min-w-0 truncate">
-                  <b className="font-extrabold">{person.displayName || person.username}</b> <span className="text-mute">@{person.username}</span>
+                  {person.displayName || person.username} <span className="text-mute">@{person.username}</span>
                 </span>
               </button>
             </li>
